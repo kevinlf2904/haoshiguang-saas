@@ -8,6 +8,7 @@ import {
   isValidMerchantOrdersScope,
   mergeActiveAndRecentOrders,
   RECENT_TERMINAL_ORDERS_LIMIT,
+  sliceActiveOrderWindow,
   TERMINAL_ORDER_STATUSES,
 } from "@/lib/polling-policy.mjs";
 
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest) {
         .select(ORDER_SELECT)
         .in("status", [...ACTIVE_ORDER_STATUSES])
         .order("created_at", { ascending: false })
-        .limit(ACTIVE_ORDERS_SAFETY_LIMIT),
+        .limit(ACTIVE_ORDERS_SAFETY_LIMIT + 1),
       supabase
         .from("orders")
         .select(ORDER_SELECT)
@@ -66,11 +67,20 @@ export async function GET(request: NextRequest) {
       return error("無法讀取訂單，請確認帳號已加入店家並具備訂單讀取權限。", 403);
     }
 
+    const activeWindow = sliceActiveOrderWindow(activeResult.data || [], ACTIVE_ORDERS_SAFETY_LIMIT);
     const orders = mergeActiveAndRecentOrders(
-      activeResult.data || [],
+      activeWindow.orders,
       recentTerminalResult.data || [],
     );
-    return NextResponse.json({ orders, scope }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      {
+        orders,
+        scope,
+        activeOrdersTruncated: activeWindow.truncated,
+        activeOrdersLimit: activeWindow.limit,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const { data, error: queryError } = await supabase
@@ -79,7 +89,15 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false })
     .limit(ALL_ORDERS_LIMIT);
   if (queryError) return error("無法讀取訂單，請確認帳號已加入店家並具備訂單讀取權限。", 403);
-  return NextResponse.json({ orders: data || [], scope }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    {
+      orders: data || [],
+      scope,
+      activeOrdersTruncated: false,
+      activeOrdersLimit: ACTIVE_ORDERS_SAFETY_LIMIT,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 export async function PATCH(request: NextRequest) {

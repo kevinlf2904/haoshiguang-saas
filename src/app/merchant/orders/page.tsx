@@ -39,6 +39,8 @@ export default function MerchantOrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
   const [scope, setScope] = useState<MerchantOrdersScope>("active");
+  const [activeOrdersTruncated, setActiveOrdersTruncated] = useState(false);
+  const [activeOrdersLimit, setActiveOrdersLimit] = useState(500);
   const [filter, setFilter] = useState<"all" | OrderStatus>("all");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
@@ -64,8 +66,17 @@ export default function MerchantOrdersPage() {
     try {
       const response = await fetch(`/api/merchant/orders?scope=${encodeURIComponent(targetScope)}`, { cache: "no-store" });
       if (response.status === 401) { router.replace("/merchant/login"); return; }
-      const result = await response.json() as { orders?: MerchantOrder[]; error?: string };
+      const result = await response.json() as {
+        orders?: MerchantOrder[];
+        activeOrdersTruncated?: boolean;
+        activeOrdersLimit?: number;
+        error?: string;
+      };
       if (!response.ok) throw new Error(result.error || "無法載入訂單。");
+      setActiveOrdersTruncated(Boolean(result.activeOrdersTruncated));
+      if (typeof result.activeOrdersLimit === "number" && result.activeOrdersLimit > 0) {
+        setActiveOrdersLimit(result.activeOrdersLimit);
+      }
       const nextOrders = result.orders || [];
       const previousIds = seenOrderIds.current;
       if (previousIds) {
@@ -241,6 +252,7 @@ export default function MerchantOrdersPage() {
         </button>
       )}
     </nav>
+    {activeOrdersTruncated && <p className="merchant-orders-error" role="alert">目前進行中訂單已超過 {activeOrdersLimit} 筆安全上限，畫面僅顯示最新 {activeOrdersLimit} 筆進行中訂單；請優先消化既有訂單或聯繫系統管理員。</p>}
     {error && <p className="merchant-orders-error" role="alert">{error}</p>}
     {loading ? <div className="orders-empty">正在載入訂單…</div> : visibleOrders.length === 0 ?
       <div className="orders-empty"><strong>目前沒有符合條件的訂單</strong><span>新訂單送達後會顯示在這裡。</span></div> :

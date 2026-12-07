@@ -12,6 +12,7 @@ import {
   ORDER_TRACKING_POLL_INTERVAL_MS,
   RECENT_TERMINAL_ORDERS_LIMIT,
   shouldPollDocument,
+  sliceActiveOrderWindow,
   STOREFRONT_POLL_INTERVAL_MS,
 } from "../../src/lib/polling-policy.mjs";
 
@@ -49,6 +50,20 @@ test("uses conservative intervals and bounded query limits to protect free-tier 
   assert.equal(MERCHANT_ORDERS_POLL_INTERVAL_MS, 30_000);
   assert.ok(RECENT_TERMINAL_ORDERS_LIMIT < ALL_ORDERS_LIMIT);
   assert.ok(ACTIVE_ORDERS_SAFETY_LIMIT >= 100);
+});
+
+test("sliceActiveOrderWindow flags truncation only when active orders exceed the safety limit", () => {
+  const exactLimit = Array.from({ length: ACTIVE_ORDERS_SAFETY_LIMIT }, (_, i) => ({ id: `o-${i}` }));
+  const exactResult = sliceActiveOrderWindow(exactLimit);
+  assert.equal(exactResult.truncated, false);
+  assert.equal(exactResult.orders.length, ACTIVE_ORDERS_SAFETY_LIMIT);
+  assert.equal(exactResult.limit, ACTIVE_ORDERS_SAFETY_LIMIT);
+
+  const overLimit = Array.from({ length: ACTIVE_ORDERS_SAFETY_LIMIT + 1 }, (_, i) => ({ id: `o-${i}` }));
+  const overResult = sliceActiveOrderWindow(overLimit);
+  assert.equal(overResult.truncated, true);
+  assert.equal(overResult.orders.length, ACTIVE_ORDERS_SAFETY_LIMIT);
+  assert.equal(overResult.orders[overResult.orders.length - 1].id, `o-${ACTIVE_ORDERS_SAFETY_LIMIT - 1}`);
 });
 
 test("mergeActiveAndRecentOrders preserves older active orders even with >50 newer terminal orders", () => {

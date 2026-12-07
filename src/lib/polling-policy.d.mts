@@ -14,6 +14,10 @@ export function isTerminalOrderStatus(status: string | null | undefined): boolea
 export function shouldPollDocument(visibilityState: string | null | undefined): boolean;
 export function isValidMerchantOrdersScope(scope: string | null | undefined): scope is MerchantOrdersScope;
 export function buildActiveOrdersCutoffIso(nowMs?: number): string;
+export function sliceActiveOrderWindow<T>(
+  rows?: readonly T[],
+  limit?: number,
+): { orders: T[]; truncated: boolean; limit: number };
 export function mergeActiveAndRecentOrders<T extends { id: string; created_at?: string }>(
   activeOrders?: readonly T[],
   recentTerminalOrders?: readonly T[],

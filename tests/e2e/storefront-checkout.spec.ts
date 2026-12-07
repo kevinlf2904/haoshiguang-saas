@@ -531,11 +531,18 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
 
     const activeScopeResponse = await merchantPage.evaluate(async () => {
       const response = await fetch("/api/merchant/orders?scope=active", { cache: "no-store" });
-      const body = await response.json() as { orders?: { id: string; status: string }[]; scope?: string };
+      const body = await response.json() as {
+        orders?: { id: string; status: string }[];
+        scope?: string;
+        activeOrdersTruncated?: boolean;
+        activeOrdersLimit?: number;
+      };
       return { status: response.status, body };
     });
     expect(activeScopeResponse.status).toBe(200);
     expect(activeScopeResponse.body.scope).toBe("active");
+    expect(activeScopeResponse.body.activeOrdersTruncated).toBe(false);
+    expect(activeScopeResponse.body.activeOrdersLimit).toBe(500);
     const returnedOrders = activeScopeResponse.body.orders || [];
     const returnedIds = returnedOrders.map(order => order.id);
     expect(new Set(returnedIds).size).toBe(returnedIds.length);

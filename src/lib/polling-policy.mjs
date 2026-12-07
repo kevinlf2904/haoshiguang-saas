@@ -36,9 +36,24 @@ export function buildActiveOrdersCutoffIso(nowMs = Date.now()) {
 }
 
 /**
- * Merge all active (non-terminal) orders with bounded recent terminal orders.
- * Every active order is unconditionally retained so high volumes of recent
- * completed/cancelled orders can never crowd out live kitchen work.
+ * Detect whether the active-order safety query (fetched with `limit + 1`)
+ * exceeded `limit` rows so callers can surface an explicit truncation alert
+ * instead of silently hiding older active work.
+ */
+export function sliceActiveOrderWindow(rows = [], limit = ACTIVE_ORDERS_SAFETY_LIMIT) {
+  const truncated = rows.length > limit;
+  return {
+    orders: truncated ? rows.slice(0, limit) : rows,
+    truncated,
+    limit,
+  };
+}
+
+/**
+ * Merge active (non-terminal) orders (up to ACTIVE_ORDERS_SAFETY_LIMIT, with
+ * explicit truncation reporting via sliceActiveOrderWindow) and bounded recent
+ * terminal orders so recent completed/cancelled orders cannot crowd out active
+ * kitchen work.
  */
 export function mergeActiveAndRecentOrders(activeOrders = [], recentTerminalOrders = []) {
   const merged = new Map();

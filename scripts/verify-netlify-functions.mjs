@@ -9,15 +9,17 @@ const repoRoot = resolve(import.meta.dirname, "..");
 const functionsDir = join(repoRoot, "netlify", "functions");
 const tempDir = mkdtempSync(join(tmpdir(), "haoshiguang-netlify-fn-verify-"));
 const manifestPath = join(tempDir, "manifest.json");
+const NETLIFY_BUNDLER_PACKAGE = "@netlify/zip-it-and-ship-it@16.7.0";
 
 try {
-  // Use Netlify's official bundler offline (no Netlify account, no deployment)
-  // to confirm the scheduled function resolves @supabase/supabase-js and shared helpers.
+  // Use Netlify's official bundler at a pinned version offline (no Netlify account,
+  // no deployment) to confirm the scheduled function resolves @supabase/supabase-js
+  // and shared helpers reproducibly.
   const bundlerStdout = execFileSync(
     "npx",
     [
       "--yes",
-      "@netlify/zip-it-and-ship-it",
+      NETLIFY_BUNDLER_PACKAGE,
       functionsDir,
       tempDir,
       "--archive-format",
