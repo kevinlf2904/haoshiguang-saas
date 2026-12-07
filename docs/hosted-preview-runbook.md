@@ -62,6 +62,7 @@
 | `ORDER_TRACKING_HMAC_KEYS` | 至少 32 bytes 的獨立隨機 key ring；不可重用任何其他 key |
 | `ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION` | 必須指向 key ring 中存在的版本 |
 | `CRON_SECRET` | 獨立高熵值；不可重用 HMAC、Supabase 或 bootstrap secret |
+| `TRUSTED_CLIENT_IP_PROVIDER` | 明確設為 `netlify`（Netlify Deploy Preview）或 `vercel`（Vercel Preview）；不可混用 |
 | `PILOT_OWNER_BOOTSTRAP_TENANT_ID` | 只有執行一次性 bootstrap 前才暫時設定為 Preview tenant UUID |
 | `PILOT_OWNER_BOOTSTRAP_SECRET` | 只有執行一次性 bootstrap 前才暫時設定為獨立高熵值 |
 

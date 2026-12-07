@@ -1,0 +1,16 @@
+# Netlify deployment configuration for Haoshiguang SaaS.
+# Kept alongside vercel.json so the application stays portable between
+# Netlify Free (Pilot NT$0 priority) and Vercel (rollback option).
+
+[build]
+  command = "npm run build"
+  # Skip unnecessary Netlify deploys (which consume 15 credits on Production)
+  # when a commit only edits docs, README, E2E/unit tests, or CI workflows.
+  ignore = "git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ':(exclude)docs' ':(exclude)README.md' ':(exclude)tests' ':(exclude).github' ':(exclude)scripts/tests'"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

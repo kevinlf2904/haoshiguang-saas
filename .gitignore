@@ -5,6 +5,8 @@ out
 .env.*
 !.env.example
 .vercel
+.netlify
 .DS_Store
 coverage
 *.log
+tsconfig.tsbuildinfo

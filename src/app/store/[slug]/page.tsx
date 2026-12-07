@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
+import { shouldPollDocument, STOREFRONT_POLL_INTERVAL_MS } from "@/lib/polling-policy.mjs";
 import "./storefront.css";
 
 type MenuItem = { id: string; category_id: string; name: string; description: string; price: number; is_available: boolean; sort_order: number };
@@ -85,11 +86,11 @@ export default function StorefrontPage() {
     };
 
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void refreshStorefront();
+      if (shouldPollDocument(document.visibilityState)) void refreshStorefront();
     };
 
     void refreshStorefront();
-    const interval = window.setInterval(refreshStorefront, 30_000);
+    const interval = window.setInterval(refreshWhenVisible, STOREFRONT_POLL_INTERVAL_MS);
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {

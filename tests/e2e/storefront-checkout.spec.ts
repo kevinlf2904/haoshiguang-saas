@@ -13,6 +13,14 @@ const admin = createClient(url, serviceKey, {
 const email = "e2e-owner@haoshiguang.test";
 const password = "LocalOnly-E2E-Password-2026!";
 const customerName = "E2E 完整流程顧客";
+const trustedIpProvider =
+  (process.env.TRUSTED_CLIENT_IP_PROVIDER || "netlify").trim().toLowerCase() === "vercel"
+    ? "vercel"
+    : "netlify";
+const trustedIpHeader =
+  trustedIpProvider === "vercel" ? "x-vercel-forwarded-for" : "x-nf-client-connection-ip";
+const alternatePlatformIpHeader =
+  trustedIpHeader === "x-nf-client-connection-ip" ? "x-vercel-forwarded-for" : "x-nf-client-connection-ip";
 
 function taipeiDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -23,6 +31,7 @@ function taipeiDate() {
 }
 
 test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立訂單 → 店家接單", async ({ page, request }) => {
+  test.setTimeout(90_000);
   const { data: tenant, error: tenantError } = await admin.from("tenants")
     .select("id").eq("slug", "laozhang").single();
   expect(tenantError).toBeNull();
@@ -127,23 +136,34 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     items: [{ name: "海鮮湯麵", category: "湯麵類", quantity: 1 }],
   };
 
-  // A client-controlled X-Forwarded-For must not replace Vercel's ingress value.
+  // Client-controlled forwarding headers or headers from another platform must not replace the active platform's ingress value.
   const missingTrustedIpResponse = await request.post("/api/orders", {
     data: checkoutBody,
     headers: {
       "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0",
-      "x-vercel-forwarded-for": "",
+      [trustedIpHeader]: "",
       "x-forwarded-for": "198.51.100.77",
     },
   });
   expect(missingTrustedIpResponse.status()).toBe(400);
   expect((await missingTrustedIpResponse.json()).error).toContain("連線來源");
 
+  const spoofedOtherPlatformIpResponse = await request.post("/api/orders", {
+    data: checkoutBody,
+    headers: {
+      "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7",
+      [trustedIpHeader]: "",
+      [alternatePlatformIpHeader]: "203.0.113.10",
+    },
+  });
+  expect(spoofedOtherPlatformIpResponse.status()).toBe(400);
+  expect((await spoofedOtherPlatformIpResponse.json()).error).toContain("連線來源");
+
   const chainedTrustedIpResponse = await request.post("/api/orders", {
     data: checkoutBody,
     headers: {
       "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
-      "x-vercel-forwarded-for": "203.0.113.10, 198.51.100.77",
+      [trustedIpHeader]: "203.0.113.10, 198.51.100.77",
       "x-forwarded-for": "198.51.100.77",
     },
   });
@@ -154,7 +174,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     data: checkoutBody,
     headers: {
       "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
-      "x-vercel-forwarded-for": "not-an-ip",
+      [trustedIpHeader]: "not-an-ip",
     },
   });
   expect(malformedTrustedIpResponse.status()).toBe(400);
@@ -165,7 +185,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     data: { ...checkoutBody, note: 123 },
     headers: {
       "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
-      "x-vercel-forwarded-for": "203.0.113.10",
+      [trustedIpHeader]: "203.0.113.10",
     },
   });
   expect(invalidNoteResponse.status()).toBe(400);
@@ -175,7 +195,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     data: { ...checkoutBody, tableLabel: 123 },
     headers: {
       "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6",
-      "x-vercel-forwarded-for": "203.0.113.10",
+      [trustedIpHeader]: "203.0.113.10",
     },
   });
   expect(invalidTableLabelResponse.status()).toBe(400);
@@ -183,7 +203,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
 
   const pausedResponse = await request.post("/api/orders", { data: checkoutBody, headers: {
     "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
-    "x-vercel-forwarded-for": "203.0.113.10",
+    [trustedIpHeader]: "203.0.113.10",
   } });
   expect(pausedResponse.status()).toBe(404);
   expect((await pausedResponse.json()).error).toContain("暫停接單");
@@ -201,7 +221,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
   await expect(page.getByText("目前暫停線上接單")).toBeVisible();
   const holidayResponse = await request.post("/api/orders", { data: checkoutBody, headers: {
     "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
-    "x-vercel-forwarded-for": "203.0.113.10",
+    [trustedIpHeader]: "203.0.113.10",
   } });
   expect(holidayResponse.status()).toBe(409);
   expect((await holidayResponse.json()).error).toContain("公休日");
@@ -234,7 +254,12 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
   });
   await merchantPage.goto("/merchant/orders");
   await expect(merchantPage.getByRole("heading", { name: "訂單管理" })).toBeVisible();
-  await expect(merchantPage.getByText("每 15 秒自動更新")).toBeVisible();
+  await expect(merchantPage.getByText("每 30 秒自動更新")).toBeVisible();
+  const invalidScopeStatus = await merchantPage.evaluate(async () => {
+    const response = await fetch("/api/merchant/orders?scope=invalid", { cache: "no-store" });
+    return response.status;
+  });
+  expect(invalidScopeStatus).toBe(400);
   await merchantPage.context().grantPermissions(["notifications"]);
   await merchantPage.getByRole("button", { name: "開啟新單提示音／通知" }).click();
   await expect(merchantPage.getByRole("button", { name: "已開啟新單提示" })).toBeVisible();
@@ -270,7 +295,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
   const trackingUrl = page.url();
 
   // The new order appears in the already-open merchant tab without a manual refresh.
-  await expect(merchantPage.getByText(customerName, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(merchantPage.getByText(customerName, { exact: true })).toBeVisible({ timeout: 35_000 });
   const newOrderCard = merchantPage.locator(".merchant-order-card").filter({ hasText: customerName });
   await expect(newOrderCard).toHaveClass(/is-new-order/);
   await expect(merchantPage.getByRole("status").filter({ hasText: "收到 1 筆新訂單" })).toBeVisible();
@@ -367,6 +392,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
   // bearer token and retain the original tracking row's key version.
   const savedKeyRing = process.env.ORDER_TRACKING_HMAC_KEYS;
   const savedActiveKeyVersion = process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION;
+  const savedTrustedIpProvider = process.env.TRUSTED_CLIENT_IP_PROVIDER;
   const retryIdempotencyKey = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const retryBody = {
     storeSlug: "laozhang",
@@ -377,22 +403,28 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     note: "idempotency rotation test",
     items: [{ name: "海鮮湯麵", category: "湯麵類", quantity: 1 }],
   };
-  const postCheckoutWithActiveVersion = async () => createOrder(new NextRequest("http://localhost/api/orders", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "idempotency-key": retryIdempotencyKey,
-      "x-vercel-forwarded-for": "203.0.113.20",
-    },
-    body: JSON.stringify(retryBody),
-  }));
+  const postCheckoutWithActiveVersion = async (
+    provider: "netlify" | "vercel" = "netlify",
+    ipHeaderName: string = provider === "vercel" ? "x-vercel-forwarded-for" : "x-nf-client-connection-ip",
+  ) => {
+    process.env.TRUSTED_CLIENT_IP_PROVIDER = provider;
+    return createOrder(new NextRequest("http://localhost/api/orders", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": retryIdempotencyKey,
+        [ipHeaderName]: "203.0.113.20",
+      },
+      body: JSON.stringify(retryBody),
+    }));
+  };
   try {
     process.env.ORDER_TRACKING_HMAC_KEYS = JSON.stringify({
       "1": oldRotationSecret,
       "2": newRotationSecret,
     });
     process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION = "1";
-    const firstCheckout = await postCheckoutWithActiveVersion();
+    const firstCheckout = await postCheckoutWithActiveVersion("netlify");
     expect(firstCheckout.status).toBe(201);
     const firstCheckoutPayload = await firstCheckout.json() as {
       order?: { id?: string; tracking_token?: string };
@@ -400,8 +432,9 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     expect(firstCheckoutPayload.order?.id).toBeTruthy();
     expect(firstCheckoutPayload.order?.tracking_token).toMatch(/^[a-f0-9]{64}$/);
 
+    // Verify Vercel rollback mode still accepts Vercel's ingress header and replays idempotently.
     process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION = "2";
-    const retriedCheckout = await postCheckoutWithActiveVersion();
+    const retriedCheckout = await postCheckoutWithActiveVersion("vercel");
     expect(retriedCheckout.status).toBe(201);
     const retriedCheckoutPayload = await retriedCheckout.json() as {
       order?: { id?: string; tracking_token?: string };
@@ -421,7 +454,7 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     // It must not overwrite the original v1 tracking row or mint a replacement v2 URL.
     process.env.ORDER_TRACKING_HMAC_KEYS = JSON.stringify({ "2": newRotationSecret });
     process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION = "2";
-    const retryAfterOldKeyRemoval = await postCheckoutWithActiveVersion();
+    const retryAfterOldKeyRemoval = await postCheckoutWithActiveVersion("netlify");
     expect(retryAfterOldKeyRemoval.status).toBe(503);
     const { data: retainedTrackingRow, error: retainedTrackingError } = await admin
       .from("public_order_tracking")
@@ -435,6 +468,8 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     else process.env.ORDER_TRACKING_HMAC_KEYS = savedKeyRing;
     if (savedActiveKeyVersion === undefined) delete process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION;
     else process.env.ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION = savedActiveKeyVersion;
+    if (savedTrustedIpProvider === undefined) delete process.env.TRUSTED_CLIENT_IP_PROVIDER;
+    else process.env.TRUSTED_CLIENT_IP_PROVIDER = savedTrustedIpProvider;
   }
 
   await merchantPage.close();

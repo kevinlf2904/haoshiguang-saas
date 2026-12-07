@@ -1,8 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import {
+  isTerminalOrderStatus,
+  ORDER_TRACKING_POLL_INTERVAL_MS,
+  shouldPollDocument,
+} from "@/lib/polling-policy.mjs";
 import "./tracking.css";
 
 type Order = {
@@ -27,6 +32,7 @@ const statusLabels: Record<Order["status"], string> = {
 
 const progress = ["pending", "accepted", "preparing", "ready", "completed"] as const;
 const money = (value: number) => "NT$" + Number(value).toLocaleString("zh-TW");
+const tokenPattern = /^[a-f0-9]{64}$/;
 
 export default function OrderTrackingClient() {
   const { token } = useParams<{ token: string }>();
@@ -34,8 +40,13 @@ export default function OrderTrackingClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const refreshInFlight = useRef(false);
+
+  const isTerminal = isTerminalOrderStatus(order?.status);
 
   const refresh = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     try {
       const response = await fetch("/api/orders/" + encodeURIComponent(token), {
         cache: "no-store",
@@ -50,21 +61,40 @@ export default function OrderTrackingClient() {
       setError(cause instanceof Error ? cause.message : "訂單查詢暫時失敗。");
     } finally {
       setLoading(false);
+      refreshInFlight.current = false;
     }
   }, [token]);
 
   useEffect(() => {
-    if (!/^[a-f0-9]{64}$/.test(token)) {
+    if (!tokenPattern.test(token)) {
       setError("訂單查詢連結格式不正確。");
       setLoading(false);
       return;
     }
     void refresh();
-    const interval = window.setInterval(() => void refresh(), 10_000);
-    return () => window.clearInterval(interval);
   }, [refresh, token]);
 
+  useEffect(() => {
+    if (!tokenPattern.test(token) || isTerminal) return;
+
+    const refreshWhenVisible = () => {
+      if (shouldPollDocument(document.visibilityState)) void refresh();
+    };
+    const interval = window.setInterval(refreshWhenVisible, ORDER_TRACKING_POLL_INTERVAL_MS);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [isTerminal, refresh, token]);
+
   const currentIndex = order ? progress.indexOf(order.status as typeof progress[number]) : -1;
+  const statusSubtitle = !order ? ""
+    : order.status === "cancelled" ? "如需協助，請直接聯絡店家。"
+    : order.status === "completed" ? "訂單已完成，感謝您的訂購。"
+    : "訂單狀態會於此頁開啟時每 20 秒自動更新。";
 
   return (
     <main className="tracking-shell">
@@ -81,7 +111,7 @@ export default function OrderTrackingClient() {
             <div className="tracking-number">訂單編號 <strong>#{order.order_number}</strong></div>
             <div className={`tracking-status ${order.status}`} role="status">
               <strong>{statusLabels[order.status]}</strong>
-              <span>{order.status === "cancelled" ? "如需協助，請直接聯絡店家。" : "訂單狀態會每 10 秒自動更新。"}</span>
+              <span>{statusSubtitle}</span>
             </div>
             {order.status !== "cancelled" && <ol className="tracking-steps">
               {progress.map((step, index) => <li key={step} className={index <= currentIndex ? "done" : ""}>
@@ -102,7 +132,7 @@ export default function OrderTrackingClient() {
               </div>)}
             </div>
             {updatedAt && <p className="tracking-updated">最後更新：{updatedAt.toLocaleTimeString("zh-TW")}</p>}
-            {error && <p className="tracking-inline-error">{error}，系統會繼續嘗試更新。</p>}
+            {error && !isTerminal && <p className="tracking-inline-error">{error}，系統會繼續嘗試更新。</p>}
           </> : null}
         <p className="tracking-privacy">此連結是訂單專屬查詢憑證，請勿轉傳給他人。</p>
       </section>
