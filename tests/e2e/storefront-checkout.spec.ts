@@ -472,5 +472,84 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
     else process.env.TRUSTED_CLIENT_IP_PROVIDER = savedTrustedIpProvider;
   }
 
+  // Regression: >50 newer terminal orders within 24h must never crowd out older active orders.
+  const regressionIds: string[] = [];
+  try {
+    const nowMs = Date.now();
+    const oldPendingCreatedAt = new Date(nowMs - 26 * 60 * 60 * 1000).toISOString();
+    const oldPreparingCreatedAt = new Date(nowMs - 3 * 60 * 60 * 1000).toISOString();
+
+    const syntheticRows = [
+      {
+        tenant_id: tenant!.id,
+        customer_name: "E2E 舊待接單不可被擠掉",
+        customer_phone: "0911000001",
+        fulfillment: "takeaway" as const,
+        table_label: null,
+        note: "",
+        status: "pending" as const,
+        subtotal: 100,
+        total: 100,
+        created_at: oldPendingCreatedAt,
+      },
+      {
+        tenant_id: tenant!.id,
+        customer_name: "E2E 舊製作中不可被擠掉",
+        customer_phone: "0911000002",
+        fulfillment: "takeaway" as const,
+        table_label: null,
+        note: "",
+        status: "preparing" as const,
+        subtotal: 120,
+        total: 120,
+        created_at: oldPreparingCreatedAt,
+      },
+      ...Array.from({ length: 55 }, (_, index) => ({
+        tenant_id: tenant!.id,
+        customer_name: `E2E 近期終態單 ${index + 1}`,
+        customer_phone: "0911000099",
+        fulfillment: "takeaway" as const,
+        table_label: null,
+        note: "",
+        status: (index % 2 === 0 ? "completed" : "cancelled") as "completed" | "cancelled",
+        subtotal: 90,
+        total: 90,
+        created_at: new Date(nowMs - (55 - index) * 1000).toISOString(),
+      })),
+    ];
+
+    const { data: insertedOrders, error: insertRegressionError } = await admin
+      .from("orders")
+      .insert(syntheticRows)
+      .select("id,customer_name");
+    expect(insertRegressionError).toBeNull();
+    expect(insertedOrders).toHaveLength(57);
+    for (const row of insertedOrders || []) regressionIds.push(row.id);
+
+    const oldPendingId = insertedOrders!.find(row => row.customer_name === "E2E 舊待接單不可被擠掉")!.id;
+    const oldPreparingId = insertedOrders!.find(row => row.customer_name === "E2E 舊製作中不可被擠掉")!.id;
+
+    const activeScopeResponse = await merchantPage.evaluate(async () => {
+      const response = await fetch("/api/merchant/orders?scope=active", { cache: "no-store" });
+      const body = await response.json() as { orders?: { id: string; status: string }[]; scope?: string };
+      return { status: response.status, body };
+    });
+    expect(activeScopeResponse.status).toBe(200);
+    expect(activeScopeResponse.body.scope).toBe("active");
+    const returnedOrders = activeScopeResponse.body.orders || [];
+    const returnedIds = returnedOrders.map(order => order.id);
+    expect(new Set(returnedIds).size).toBe(returnedIds.length);
+    expect(returnedIds).toContain(oldPendingId);
+    expect(returnedIds).toContain(oldPreparingId);
+    const terminalCount = returnedOrders.filter(
+      order => order.status === "completed" || order.status === "cancelled",
+    ).length;
+    expect(terminalCount).toBeLessThanOrEqual(50);
+  } finally {
+    if (regressionIds.length > 0) {
+      await admin.from("orders").delete().in("id", regressionIds);
+    }
+  }
+
   await merchantPage.close();
 });

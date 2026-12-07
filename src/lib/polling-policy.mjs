@@ -15,7 +15,8 @@ export const TERMINAL_ORDER_STATUSES = Object.freeze([
 ]);
 
 export const ACTIVE_ORDERS_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const ACTIVE_ORDERS_LIMIT = 50;
+export const ACTIVE_ORDERS_SAFETY_LIMIT = 500;
+export const RECENT_TERMINAL_ORDERS_LIMIT = 50;
 export const ALL_ORDERS_LIMIT = 100;
 
 export function isTerminalOrderStatus(status) {
@@ -32,4 +33,29 @@ export function isValidMerchantOrdersScope(scope) {
 
 export function buildActiveOrdersCutoffIso(nowMs = Date.now()) {
   return new Date(nowMs - ACTIVE_ORDERS_WINDOW_MS).toISOString();
+}
+
+/**
+ * Merge all active (non-terminal) orders with bounded recent terminal orders.
+ * Every active order is unconditionally retained so high volumes of recent
+ * completed/cancelled orders can never crowd out live kitchen work.
+ */
+export function mergeActiveAndRecentOrders(activeOrders = [], recentTerminalOrders = []) {
+  const merged = new Map();
+  for (const order of activeOrders) {
+    if (order && typeof order.id === "string" && !merged.has(order.id)) {
+      merged.set(order.id, order);
+    }
+  }
+  for (const order of recentTerminalOrders) {
+    if (order && typeof order.id === "string" && !merged.has(order.id)) {
+      merged.set(order.id, order);
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) => {
+    const timeA = Date.parse(a.created_at || "") || 0;
+    const timeB = Date.parse(b.created_at || "") || 0;
+    if (timeB !== timeA) return timeB - timeA;
+    return String(b.id).localeCompare(String(a.id));
+  });
 }

@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ACTIVE_ORDER_STATUSES,
-  ACTIVE_ORDERS_LIMIT,
+  ACTIVE_ORDERS_SAFETY_LIMIT,
   ALL_ORDERS_LIMIT,
   buildActiveOrdersCutoffIso,
   isTerminalOrderStatus,
   isValidMerchantOrdersScope,
   MERCHANT_ORDERS_POLL_INTERVAL_MS,
+  mergeActiveAndRecentOrders,
   ORDER_TRACKING_POLL_INTERVAL_MS,
+  RECENT_TERMINAL_ORDERS_LIMIT,
   shouldPollDocument,
   STOREFRONT_POLL_INTERVAL_MS,
 } from "../../src/lib/polling-policy.mjs";
@@ -45,5 +47,32 @@ test("uses conservative intervals and bounded query limits to protect free-tier 
   assert.equal(STOREFRONT_POLL_INTERVAL_MS, 90_000);
   assert.equal(ORDER_TRACKING_POLL_INTERVAL_MS, 20_000);
   assert.equal(MERCHANT_ORDERS_POLL_INTERVAL_MS, 30_000);
-  assert.ok(ACTIVE_ORDERS_LIMIT < ALL_ORDERS_LIMIT);
+  assert.ok(RECENT_TERMINAL_ORDERS_LIMIT < ALL_ORDERS_LIMIT);
+  assert.ok(ACTIVE_ORDERS_SAFETY_LIMIT >= 100);
+});
+
+test("mergeActiveAndRecentOrders preserves older active orders even with >50 newer terminal orders", () => {
+  const olderPending = { id: "active-old-1", status: "pending", created_at: "2026-12-05T03:00:00.000Z" };
+  const olderPreparing = { id: "active-old-2", status: "preparing", created_at: "2026-12-06T04:00:00.000Z" };
+  const racingOrderActive = { id: "order-race", status: "ready", created_at: "2026-12-07T07:59:00.000Z" };
+  const racingOrderTerminal = { id: "order-race", status: "completed", created_at: "2026-12-07T07:59:00.000Z" };
+
+  const recentTerminals = Array.from({ length: 55 }, (_, index) => ({
+    id: `terminal-${String(index).padStart(2, "0")}`,
+    status: index % 2 === 0 ? "completed" : "cancelled",
+    created_at: new Date(Date.parse("2026-12-07T06:00:00.000Z") + index * 60_000).toISOString(),
+  }));
+
+  const merged = mergeActiveAndRecentOrders(
+    [racingOrderActive, olderPreparing, olderPending],
+    [racingOrderTerminal, ...recentTerminals],
+  );
+
+  assert.equal(merged.length, 58);
+  assert.ok(merged.some(order => order.id === "active-old-1"));
+  assert.ok(merged.some(order => order.id === "active-old-2"));
+  assert.equal(merged.filter(order => order.id === "order-race").length, 1);
+  assert.equal(merged.find(order => order.id === "order-race")?.status, "ready");
+  assert.equal(merged[0].id, "order-race");
+  assert.equal(merged[merged.length - 1].id, "active-old-1");
 });

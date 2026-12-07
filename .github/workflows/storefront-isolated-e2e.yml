@@ -133,6 +133,9 @@ jobs:
       - name: Build application against local Supabase
         run: npm run build
 
+      - name: Verify Netlify Functions bundling and schedule manifest
+        run: node scripts/verify-netlify-functions.mjs
+
       - name: Run browser-based storefront and merchant workflow
         run: npm run test:e2e
 
