@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  ACTIVE_ORDER_STATUSES,
+  ACTIVE_ORDERS_SAFETY_LIMIT,
+  ALL_ORDERS_LIMIT,
+  buildActiveOrdersCutoffIso,
+  isValidMerchantOrdersScope,
+  mergeActiveAndRecentOrders,
+  RECENT_TERMINAL_ORDERS_LIMIT,
+  sliceActiveOrderWindow,
+  TERMINAL_ORDER_STATUSES,
+} from "@/lib/polling-policy.mjs";
 
 export const runtime = "nodejs";
 
@@ -13,6 +24,8 @@ const transitions: Record<OrderStatus, OrderStatus[]> = {
   completed: [],
   cancelled: [],
 };
+const ORDER_SELECT =
+  "id,order_number,customer_name,customer_phone,fulfillment,table_label,note,status,payment_status,total,created_at,order_items(id,product_name,unit_price,quantity,line_total)";
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 async function authenticatedClient() {
@@ -22,16 +35,69 @@ async function authenticatedClient() {
   return { supabase, response: null };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const { supabase, response } = await authenticatedClient();
   if (response || !supabase) return response;
+
+  const rawScope = request.nextUrl.searchParams.get("scope");
+  const scope = rawScope === null ? "all" : rawScope;
+  if (!isValidMerchantOrdersScope(scope)) {
+    return error("不支援的訂單查詢範圍。", 400);
+  }
+
+  if (scope === "active") {
+    const cutoffIso = buildActiveOrdersCutoffIso();
+    const [activeResult, recentTerminalResult] = await Promise.all([
+      supabase
+        .from("orders")
+        .select(ORDER_SELECT)
+        .in("status", [...ACTIVE_ORDER_STATUSES])
+        .order("created_at", { ascending: false })
+        .limit(ACTIVE_ORDERS_SAFETY_LIMIT + 1),
+      supabase
+        .from("orders")
+        .select(ORDER_SELECT)
+        .in("status", [...TERMINAL_ORDER_STATUSES])
+        .gte("created_at", cutoffIso)
+        .order("created_at", { ascending: false })
+        .limit(RECENT_TERMINAL_ORDERS_LIMIT),
+    ]);
+
+    if (activeResult.error || recentTerminalResult.error) {
+      return error("無法讀取訂單，請確認帳號已加入店家並具備訂單讀取權限。", 403);
+    }
+
+    const activeWindow = sliceActiveOrderWindow(activeResult.data || [], ACTIVE_ORDERS_SAFETY_LIMIT);
+    const orders = mergeActiveAndRecentOrders(
+      activeWindow.orders,
+      recentTerminalResult.data || [],
+    );
+    return NextResponse.json(
+      {
+        orders,
+        scope,
+        activeOrdersTruncated: activeWindow.truncated,
+        activeOrdersLimit: activeWindow.limit,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const { data, error: queryError } = await supabase
     .from("orders")
-    .select("id,order_number,customer_name,customer_phone,fulfillment,table_label,note,status,payment_status,total,created_at,order_items(id,product_name,unit_price,quantity,line_total)")
+    .select(ORDER_SELECT)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(ALL_ORDERS_LIMIT);
   if (queryError) return error("無法讀取訂單，請確認帳號已加入店家並具備訂單讀取權限。", 403);
-  return NextResponse.json({ orders: data || [] }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    {
+      orders: data || [],
+      scope,
+      activeOrdersTruncated: false,
+      activeOrdersLimit: ACTIVE_ORDERS_SAFETY_LIMIT,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 export async function PATCH(request: NextRequest) {

@@ -102,6 +102,7 @@ jobs:
             // Disposable test-only key material; never used outside this CI job.
             "ORDER_TRACKING_HMAC_KEYS=" + JSON.stringify({ "1": "ci-order-tracking-key-material-at-least-32-bytes", "2": "ci-order-tracking-key-material-version-two-32-bytes" }),
             "ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION=2",
+            "TRUSTED_CLIENT_IP_PROVIDER=netlify",
             "DB_URL=" + values.DB_URL,
           ].join("\n") + "\n";
           fs.appendFileSync(process.env.GITHUB_ENV, env);
@@ -131,6 +132,9 @@ jobs:
 
       - name: Build application against local Supabase
         run: npm run build
+
+      - name: Verify Netlify Functions bundling and schedule manifest
+        run: node scripts/verify-netlify-functions.mjs
 
       - name: Run browser-based storefront and merchant workflow
         run: npm run test:e2e

@@ -26,16 +26,27 @@ migration does not configure a scheduler or production database.
 
 ## Checkout client-IP trust boundary
 
-The checkout API derives its per-IP rate-limit key only from
-`x-vercel-forwarded-for`, the Vercel-provided request header. The value must be
-one valid IPv4 or IPv6 address; empty values, comma-separated chains, malformed
-values and oversized values are rejected. IPv6 text is canonicalized before
-HMAC hashing so equivalent spellings produce the same rate-limit identity.
+The checkout API derives its per-IP rate-limit key strictly from the active
+hosting platform's ingress-provided client-IP header, selected via the
+server-only `TRUSTED_CLIENT_IP_PROVIDER` environment variable:
 
-The API never falls back to `x-forwarded-for`, because values supplied by a
-caller or an unverified upstream proxy must not control a security rate limit.
-Vercel documents that it overwrites `X-Forwarded-For` to prevent IP spoofing
-and describes `x-vercel-forwarded-for` as the deployment-facing equivalent.
-If a custom proxy or CDN is placed in front of Vercel, verify the header trust
-chain and actual ingress behavior before relying on per-IP protection. This
-repository change does not claim a hosted production request-path test.
+- `netlify`: reads only `x-nf-client-connection-ip`.
+- `vercel`: reads only `x-vercel-forwarded-for`.
+
+If `TRUSTED_CLIENT_IP_PROVIDER` is omitted, the resolver only falls back to
+unambiguous platform runtime flags (`NETLIFY=true` or `VERCEL=1`) and fails
+closed (`null` -> HTTP 400) if neither or both are present, or if an unknown
+provider is configured.
+
+The header value must be one valid IPv4 or IPv6 address; empty values,
+comma-separated chains, malformed values and oversized values are rejected.
+IPv6 text is canonicalized before HMAC hashing so equivalent spellings produce
+the same rate-limit identity.
+
+The API never falls back to `x-forwarded-for` and never accepts another
+platform's header (for example, a client-forged `x-vercel-forwarded-for` is
+rejected when `TRUSTED_CLIENT_IP_PROVIDER=netlify`). If a custom proxy or CDN
+is placed in front of Netlify or Vercel, verify the header trust chain and
+actual ingress behavior in an isolated Hosted Preview before relying on per-IP
+protection. This repository change does not claim a hosted production
+request-path test.

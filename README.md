@@ -46,7 +46,8 @@
 | `PILOT_OWNER_BOOTSTRAP_SECRET` | 一次性店主初始化授權 | **否，server-only** |
 | `ORDER_TRACKING_HMAC_KEYS` | 訂單追蹤 token 的版本化 HMAC key ring | **否** |
 | `ORDER_TRACKING_HMAC_ACTIVE_KEY_VERSION` | 新追蹤連結使用的 key version | **否** |
-| `CRON_SECRET` | Vercel Cron 維護端點驗證 | **否** |
+| `CRON_SECRET` | `/api/cron/order-retention` 排程端點驗證（Vercel Cron／受控手動呼叫） | **否** |
+| `TRUSTED_CLIENT_IP_PROVIDER` | 結帳限流可信來源 IP 平台設定（`netlify` 或 `vercel`） | **否，server-only** |
 | `NEXT_PUBLIC_APP_DOMAIN` | 公開應用程式網域設定 | 是 |
 
 HMAC key 至少 32 bytes，且不得重用 Supabase service-role key、bootstrap secret 或 CRON secret。產生獨立隨機值可使用 `openssl rand -base64 48`。正式環境不得使用 `.env.example` 中的 placeholder。bootstrap 成功後必須立即移除 `PILOT_OWNER_BOOTSTRAP_TENANT_ID` 與 `PILOT_OWNER_BOOTSTRAP_SECRET`。
@@ -59,9 +60,12 @@ Migration 位於 `supabase/migrations/`，依檔名時間順序執行。新增 s
 
 ## 資料保留排程
 
-`vercel.json` 設定每日 03:17 UTC（台灣時間 11:17）呼叫 `GET /api/cron/order-retention`。部署環境必須設定獨立的 server-only `CRON_SECRET`、Supabase URL 與 service-role key。排程只清理過期的 rate-limit hashes 與 checkout idempotency records，不刪除訂單、餐點明細、顧客姓名、電話、備註或追蹤連結。
+- **Netlify（Pilot NT$0 方案）**：`netlify/functions/order-retention.mjs` 設定為 Netlify Scheduled Function，於每日 03:17 UTC（台灣時間 11:17）執行共用清理邏輯（僅於 Production published deploy 自動觸發）。
+- **Vercel（保留回復方案）**：`vercel.json` 維持每日 03:17 UTC 呼叫 `GET /api/cron/order-retention`。
 
-程式碼與隔離 SQL 測試已完成，不代表 Vercel Cron 已部署或曾在 hosted Supabase 成功執行。部署後仍須驗證授權拒絕、成功執行、失敗監控與租戶清理統計。
+部署環境必須設定獨立的 server-only `CRON_SECRET`（HTTP 排程端點使用）、Supabase URL 與 service-role key。排程只清理過期的 rate-limit hashes 與 checkout idempotency records，不刪除訂單、餐點明細、顧客姓名、電話、備註或追蹤連結。
+
+程式碼與隔離 SQL／單元測試已完成，不代表 Netlify Scheduled Function 或 Vercel Cron 已部署或曾在 hosted Supabase 成功執行。部署後仍須驗證授權拒絕、成功執行、失敗監控與租戶清理統計。
 
 ## 安全原則
 

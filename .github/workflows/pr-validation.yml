@@ -43,7 +43,7 @@ jobs:
           fi
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install dependencies (locked)
         if: steps.lockfile.outputs.present == 'true'
         run: npm ci
@@ -68,6 +68,9 @@ jobs:
       - name: Build
         if: steps.lockfile.outputs.present == 'true'
         run: npm run build
+      - name: Verify Netlify Functions bundling and schedule manifest
+        if: steps.lockfile.outputs.present == 'true'
+        run: node scripts/verify-netlify-functions.mjs
       - name: Validate local database URL guard
         run: npm run test:url --if-present
       - name: PostgreSQL migration and seed tests

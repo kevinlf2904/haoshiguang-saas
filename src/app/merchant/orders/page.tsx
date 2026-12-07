@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import {
+  MERCHANT_ORDERS_POLL_INTERVAL_MS,
+  shouldPollDocument,
+  type MerchantOrdersScope,
+} from "@/lib/polling-policy.mjs";
 import "./orders.css";
 
 type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "cancelled";
@@ -33,6 +38,9 @@ function money(value: number) {
 export default function MerchantOrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
+  const [scope, setScope] = useState<MerchantOrdersScope>("active");
+  const [activeOrdersTruncated, setActiveOrdersTruncated] = useState(false);
+  const [activeOrdersLimit, setActiveOrdersLimit] = useState(500);
   const [filter, setFilter] = useState<"all" | OrderStatus>("all");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
@@ -40,13 +48,15 @@ export default function MerchantOrdersPage() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [newOrderIds, setNewOrderIds] = useState<string[]>([]);
   const seenOrderIds = useRef<Set<string> | null>(null);
+  const scopeRef = useRef<MerchantOrdersScope>("active");
   const alertsEnabledRef = useRef(false);
   const audioContext = useRef<AudioContext | null>(null);
   const loadInFlight = useRef(false);
   const refreshQueued = useRef(false);
   const loadOrdersRef = useRef<() => void>(() => {});
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (requestedScope?: MerchantOrdersScope) => {
+    const targetScope = requestedScope ?? scopeRef.current;
     if (loadInFlight.current) {
       refreshQueued.current = true;
       return;
@@ -54,10 +64,19 @@ export default function MerchantOrdersPage() {
     loadInFlight.current = true;
     setError("");
     try {
-      const response = await fetch("/api/merchant/orders", { cache: "no-store" });
+      const response = await fetch(`/api/merchant/orders?scope=${encodeURIComponent(targetScope)}`, { cache: "no-store" });
       if (response.status === 401) { router.replace("/merchant/login"); return; }
-      const result = await response.json() as { orders?: MerchantOrder[]; error?: string };
+      const result = await response.json() as {
+        orders?: MerchantOrder[];
+        activeOrdersTruncated?: boolean;
+        activeOrdersLimit?: number;
+        error?: string;
+      };
       if (!response.ok) throw new Error(result.error || "無法載入訂單。");
+      setActiveOrdersTruncated(Boolean(result.activeOrdersTruncated));
+      if (typeof result.activeOrdersLimit === "number" && result.activeOrdersLimit > 0) {
+        setActiveOrdersLimit(result.activeOrdersLimit);
+      }
       const nextOrders = result.orders || [];
       const previousIds = seenOrderIds.current;
       if (previousIds) {
@@ -116,16 +135,30 @@ export default function MerchantOrdersPage() {
   loadOrdersRef.current = () => { void loadOrders(); };
 
   useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (shouldPollDocument(document.visibilityState)) void loadOrders();
+    };
     void loadOrders();
-    const interval = window.setInterval(() => { void loadOrders(); }, 15_000);
+    const interval = window.setInterval(refreshWhenVisible, MERCHANT_ORDERS_POLL_INTERVAL_MS);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       window.clearInterval(interval);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       if (audioContext.current) {
         void audioContext.current.close();
         audioContext.current = null;
       }
     };
   }, [loadOrders]);
+
+  function toggleScope() {
+    const nextScope: MerchantOrdersScope = scope === "active" ? "all" : "active";
+    scopeRef.current = nextScope;
+    setScope(nextScope);
+    void loadOrders(nextScope);
+  }
 
   async function enableAlerts() {
     alertsEnabledRef.current = true;
@@ -197,10 +230,15 @@ export default function MerchantOrdersPage() {
       <div className="pending-counter"><strong>{pendingCount}</strong><span>筆待接單</span></div>
     </section>
     <section className="order-alert-toolbar" aria-label="新訂單提醒設定">
-      <div className="order-refresh-status"><span className="order-live-dot" />每 15 秒自動更新 · 僅在此頁開啟時檢查</div>
-      <button type="button" className={alertsEnabled ? "order-alert-toggle enabled" : "order-alert-toggle"} onClick={() => alertsEnabled ? disableAlerts() : void enableAlerts()}>
-        {alertsEnabled ? "已開啟新單提示" : "開啟新單提示音／通知"}
-      </button>
+      <div className="order-refresh-status"><span className="order-live-dot" />每 30 秒自動更新 · 僅於此頁可見時檢查（{scope === "active" ? "進行中與近 24 小時" : "近 100 筆歷史訂單"}）</div>
+      <div className="order-toolbar-actions">
+        <button type="button" className="order-alert-toggle" onClick={toggleScope}>
+          {scope === "active" ? "顯示歷史訂單" : "僅看進行中／近 24 小時"}
+        </button>
+        <button type="button" className={alertsEnabled ? "order-alert-toggle enabled" : "order-alert-toggle"} onClick={() => alertsEnabled ? disableAlerts() : void enableAlerts()}>
+          {alertsEnabled ? "已開啟新單提示" : "開啟新單提示音／通知"}
+        </button>
+      </div>
     </section>
     {newOrderIds.length > 0 && <div className="new-order-banner" role="status">
       <strong>收到 {newOrderIds.length} 筆新訂單</strong>
@@ -214,6 +252,7 @@ export default function MerchantOrdersPage() {
         </button>
       )}
     </nav>
+    {activeOrdersTruncated && <p className="merchant-orders-error" role="alert">目前進行中訂單已超過 {activeOrdersLimit} 筆安全上限，畫面僅顯示最新 {activeOrdersLimit} 筆進行中訂單；請優先消化既有訂單或聯繫系統管理員。</p>}
     {error && <p className="merchant-orders-error" role="alert">{error}</p>}
     {loading ? <div className="orders-empty">正在載入訂單…</div> : visibleOrders.length === 0 ?
       <div className="orders-empty"><strong>目前沒有符合條件的訂單</strong><span>新訂單送達後會顯示在這裡。</span></div> :
