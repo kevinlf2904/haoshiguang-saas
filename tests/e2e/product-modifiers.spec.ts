@@ -97,6 +97,14 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
       .update({ is_available: true }).eq("id", option!.id);
     expect(restoreOptionError).toBeNull();
 
+    // UUID text is case-insensitive: uppercase group IDs must pass required-group validation.
+    const uppercaseGroupCheckout = await invalidCheckout("0987654305", [{
+      groupId: group!.id.toUpperCase(), optionIds: [option!.id],
+    }]);
+    expect(uppercaseGroupCheckout.status()).toBe(201);
+    const uppercaseGroupPayload = await uppercaseGroupCheckout.json();
+    expect(uppercaseGroupPayload.order.total).toBe(product!.price + 15);
+
     // Concurrent retries sharing one idempotency key must return the same order.
     const concurrentKey = randomUUID();
     const concurrentBody = {
