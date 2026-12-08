@@ -117,9 +117,10 @@ create policy product_modifier_groups_public_read on public.product_modifier_gro
     is_active
     and exists (
       select 1 from public.products p
+      join public.categories c on c.id = p.category_id and c.tenant_id = p.tenant_id
       join public.tenants t on t.id = p.tenant_id
       where p.id = product_id and p.tenant_id = product_modifier_groups.tenant_id
-        and p.is_available and t.is_active
+        and p.is_available and c.is_active and t.is_active
     )
     and exists (
       select 1 from public.modifier_groups g
@@ -332,7 +333,7 @@ begin
       raise exception 'modifier_selection_invalid' using errcode = '22023';
     end if;
 
-    select count(*), count(distinct value ->> 'group_id')
+    select count(*), count(distinct lower(value ->> 'group_id'))
       into v_selected_count, v_distinct_count
     from jsonb_array_elements(v_selections);
     if v_selected_count <> v_distinct_count then
@@ -362,7 +363,7 @@ begin
         raise exception 'modifier_selection_invalid' using errcode = '22023';
       end if;
 
-      select count(*), count(distinct value)
+      select count(*), count(distinct lower(value))
         into v_selected_count, v_distinct_count
       from jsonb_array_elements_text(v_selection -> 'option_ids');
       if v_selected_count <> v_distinct_count
