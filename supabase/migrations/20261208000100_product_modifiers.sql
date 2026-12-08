@@ -85,8 +85,18 @@ alter table public.order_item_options enable row level security;
 
 create policy modifier_groups_public_read on public.modifier_groups
   for select using (
-    is_active and exists (
+    is_active
+    and exists (
       select 1 from public.tenants t where t.id = tenant_id and t.is_active
+    )
+    and exists (
+      select 1
+      from public.product_modifier_groups pmg
+      join public.products p on p.id = pmg.product_id and p.tenant_id = pmg.tenant_id
+      join public.categories c on c.id = p.category_id and c.tenant_id = p.tenant_id
+      where pmg.group_id = modifier_groups.id
+        and pmg.tenant_id = modifier_groups.tenant_id
+        and pmg.is_active and p.is_available and c.is_active
     )
   );
 create policy modifier_groups_member_read on public.modifier_groups
@@ -99,10 +109,16 @@ create policy modifier_groups_manager_write on public.modifier_groups
 create policy modifier_options_public_read on public.modifier_options
   for select using (
     is_available and exists (
-      select 1 from public.modifier_groups g
+      select 1
+      from public.modifier_groups g
       join public.tenants t on t.id = g.tenant_id
-      where g.id = group_id and g.tenant_id = modifier_options.tenant_id
+      join public.product_modifier_groups pmg on pmg.group_id = g.id and pmg.tenant_id = g.tenant_id
+      join public.products p on p.id = pmg.product_id and p.tenant_id = pmg.tenant_id
+      join public.categories c on c.id = p.category_id and c.tenant_id = p.tenant_id
+      where g.id = modifier_options.group_id
+        and g.tenant_id = modifier_options.tenant_id
         and g.is_active and t.is_active
+        and pmg.is_active and p.is_available and c.is_active
     )
   );
 create policy modifier_options_member_read on public.modifier_options
