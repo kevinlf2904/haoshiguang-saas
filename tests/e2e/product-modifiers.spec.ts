@@ -75,6 +75,29 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
       .update({ is_available: true }).eq("id", option!.id);
     expect(restoreOptionError).toBeNull();
 
+    // Concurrent retries sharing one idempotency key must return the same order.
+    const concurrentKey = randomUUID();
+    const concurrentBody = {
+      storeSlug: "laozhang",
+      customerName: "E2E 併發重送",
+      customerPhone: "0987654399",
+      fulfillment: "takeaway",
+      items: [{ productId: product!.id, quantity: 1,
+        selections: [{ groupId: group!.id, optionIds: [option!.id] }] }],
+    };
+    const concurrentHeaders = {
+      "Idempotency-Key": concurrentKey,
+      [trustedIpHeader]: "203.0.113.45",
+    };
+    const concurrentResponses = await Promise.all([
+      request.post("/api/orders", { data: concurrentBody, headers: concurrentHeaders }),
+      request.post("/api/orders", { data: concurrentBody, headers: concurrentHeaders }),
+    ]);
+    expect(concurrentResponses.map(response => response.status()).sort()).toEqual([201, 201]);
+    const concurrentPayloads = await Promise.all(concurrentResponses.map(response => response.json()));
+    expect(concurrentPayloads[0].order.id).toBe(concurrentPayloads[1].order.id);
+    expect(concurrentPayloads[0].order.order_number).toBe(concurrentPayloads[1].order.order_number);
+
     await page.goto("/store/laozhang");
     await expect(page.getByRole("heading", { name: "老張麵店" })).toBeVisible();
     await page.getByRole("button", { name: "加入" + product!.name }).click();
