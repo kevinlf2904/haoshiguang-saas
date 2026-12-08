@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const admin = createClient(
@@ -49,7 +50,7 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
         fulfillment: "takeaway", items: [{ productId: product!.id, quantity: 1, selections }],
       },
       headers: {
-        "Idempotency-Key": crypto.randomUUID(),
+        "Idempotency-Key": randomUUID(),
         [trustedIpHeader]: "203.0.113.44",
       },
     });
