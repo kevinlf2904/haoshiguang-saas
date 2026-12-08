@@ -43,6 +43,13 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
     expect(optionError).toBeNull();
     expect(option).not.toBeNull();
 
+    const { data: unpublishedGroups } = await anonymous
+      .from("modifier_groups").select("id").eq("id", group!.id);
+    const { data: unpublishedOptions } = await anonymous
+      .from("modifier_options").select("id").eq("id", option!.id);
+    expect(unpublishedGroups).toHaveLength(0);
+    expect(unpublishedOptions).toHaveLength(0);
+
     const { error: assignmentError } = await admin.from("product_modifier_groups").insert({
       tenant_id: tenant!.id, product_id: product!.id, group_id: group!.id,
     });
