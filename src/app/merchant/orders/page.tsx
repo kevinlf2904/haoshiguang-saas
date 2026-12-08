@@ -12,7 +12,7 @@ import {
 import "./orders.css";
 
 type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "cancelled";
-type OrderItem = { id: string; product_name: string; unit_price: number; quantity: number; line_total: number };
+type OrderItem = { id: string; product_name: string; unit_price: number; quantity: number; line_total: number; order_item_options?: { group_name: string; option_name: string; price_delta: number }[] };
 type MerchantOrder = {
   id: string; order_number: number; customer_name: string; customer_phone: string;
   fulfillment: "takeaway" | "dine_in"; table_label: string | null; note: string;
@@ -265,7 +265,7 @@ export default function MerchantOrdersPage() {
               <time dateTime={order.created_at}>{new Date(order.created_at).toLocaleString("zh-TW", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false })}</time>
             </div>
             <div className="merchant-order-customer"><strong>{order.customer_name}</strong><a href={"tel:" + order.customer_phone}>{order.customer_phone}</a><span>{order.fulfillment === "dine_in" ? "內用 · " + (order.table_label || "未填桌號") : "外帶"}</span></div>
-            <ul className="merchant-order-items">{order.order_items.map(item => <li key={item.id}><span>{item.product_name} × {item.quantity}</span><strong>{money(item.line_total)}</strong></li>)}</ul>
+            <ul className="merchant-order-items">{order.order_items.map(item => <li key={item.id}><span>{item.product_name} × {item.quantity}{item.order_item_options?.length ? <small className="order-item-options">{item.order_item_options.map(option => option.group_name + "：" + option.option_name).join(" · ")}</small> : null}</span><strong>{money(item.line_total)}</strong></li>)}</ul>
             {order.note && <p className="merchant-order-note">備註：{order.note}</p>}
             <div className="merchant-order-bottom"><div><span>付款：{order.payment_status === "paid" ? "已付款" : "未付款"}</span><strong>{money(order.total)}</strong></div>
               <div className="merchant-order-actions">
