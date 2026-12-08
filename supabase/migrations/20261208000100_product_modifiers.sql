@@ -83,21 +83,47 @@ alter table public.modifier_options enable row level security;
 alter table public.product_modifier_groups enable row level security;
 alter table public.order_item_options enable row level security;
 
+-- SECURITY DEFINER avoids recursive RLS evaluation between the public group and
+-- assignment policies. It returns only a boolean and accepts exact tenant-scoped IDs.
+create or replace function public.is_modifier_group_publicly_assigned(
+  p_group_id uuid,
+  p_tenant_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.product_modifier_groups pmg
+    join public.products p
+      on p.id = pmg.product_id and p.tenant_id = pmg.tenant_id
+    join public.categories c
+      on c.id = p.category_id and c.tenant_id = p.tenant_id
+    join public.tenants t on t.id = pmg.tenant_id
+    join public.modifier_groups g
+      on g.id = pmg.group_id and g.tenant_id = pmg.tenant_id
+    where pmg.group_id = p_group_id
+      and pmg.tenant_id = p_tenant_id
+      and pmg.is_active
+      and p.is_available
+      and c.is_active
+      and t.is_active
+      and g.is_active
+  );
+$$;
+revoke all on function public.is_modifier_group_publicly_assigned(uuid, uuid) from public;
+grant execute on function public.is_modifier_group_publicly_assigned(uuid, uuid) to anon, authenticated;
+
 create policy modifier_groups_public_read on public.modifier_groups
   for select using (
     is_active
     and exists (
       select 1 from public.tenants t where t.id = tenant_id and t.is_active
     )
-    and exists (
-      select 1
-      from public.product_modifier_groups pmg
-      join public.products p on p.id = pmg.product_id and p.tenant_id = pmg.tenant_id
-      join public.categories c on c.id = p.category_id and c.tenant_id = p.tenant_id
-      where pmg.group_id = modifier_groups.id
-        and pmg.tenant_id = modifier_groups.tenant_id
-        and pmg.is_active and p.is_available and c.is_active
-    )
+    and public.is_modifier_group_publicly_assigned(id, tenant_id)
   );
 create policy modifier_groups_member_read on public.modifier_groups
   for select using (public.is_tenant_member(tenant_id));
@@ -108,18 +134,14 @@ create policy modifier_groups_manager_write on public.modifier_groups
 
 create policy modifier_options_public_read on public.modifier_options
   for select using (
-    is_available and exists (
-      select 1
-      from public.modifier_groups g
+    is_available
+    and exists (
+      select 1 from public.modifier_groups g
       join public.tenants t on t.id = g.tenant_id
-      join public.product_modifier_groups pmg on pmg.group_id = g.id and pmg.tenant_id = g.tenant_id
-      join public.products p on p.id = pmg.product_id and p.tenant_id = pmg.tenant_id
-      join public.categories c on c.id = p.category_id and c.tenant_id = p.tenant_id
-      where g.id = modifier_options.group_id
-        and g.tenant_id = modifier_options.tenant_id
+      where g.id = group_id and g.tenant_id = modifier_options.tenant_id
         and g.is_active and t.is_active
-        and pmg.is_active and p.is_available and c.is_active
     )
+    and public.is_modifier_group_publicly_assigned(group_id, tenant_id)
   );
 create policy modifier_options_member_read on public.modifier_options
   for select using (public.is_tenant_member(tenant_id));
