@@ -139,12 +139,12 @@ create policy order_item_options_member_read on public.order_item_options
   for select using (public.is_tenant_member(tenant_id));
 
 revoke all on public.modifier_groups, public.modifier_options, public.product_modifier_groups
-  from anon, authenticated;
+  from public, anon, authenticated;
 grant select on public.modifier_groups, public.modifier_options, public.product_modifier_groups
   to anon, authenticated;
 grant insert, update on public.modifier_groups, public.modifier_options, public.product_modifier_groups
   to authenticated;
-revoke all on public.order_item_options from anon, authenticated;
+revoke all on public.order_item_options from public, anon, authenticated;
 grant select on public.order_item_options to authenticated;
 
 -- Replace the existing hardened RPC without changing its signature. Legacy clients
