@@ -341,7 +341,13 @@ begin
 
     -- Each submitted group must be actively attached to this product and tenant.
     for v_selection in select value from jsonb_array_elements(v_selections) loop
-      if coalesce(v_selection ->> 'group_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+      if coalesce(v_selection ->> 'group_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+         or coalesce(jsonb_typeof(v_selection -> 'option_ids'), '') <> 'array' then
+        raise exception 'modifier_selection_invalid' using errcode = '22023';
+      end if;
+      if jsonb_array_length(v_selection -> 'option_ids') > 20 then
+        raise exception 'modifier_selection_invalid' using errcode = '22023';
+      end if;
       v_group_id := (v_selection ->> 'group_id')::uuid;
 
       select g.name, g.selection_type, g.is_required, g.min_selections, g.max_selections
