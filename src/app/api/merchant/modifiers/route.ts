@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
   let body: Record<string, unknown>;
   try { body = await request.json() as Record<string, unknown>; }
   catch { return fail("請確認送出的資料格式。", 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return fail("請確認送出的資料格式。", 400);
   const tenantId = body.tenantId;
   if (!uuid(tenantId)) return fail("店家識別碼格式錯誤。", 400);
   if (!(await canManage(supabase, userId, tenantId))) return fail("只有店家負責人或管理者可以修改商品規格。", 403);
@@ -142,6 +143,7 @@ export async function PATCH(request: NextRequest) {
   let body: Record<string, unknown>;
   try { body = await request.json() as Record<string, unknown>; }
   catch { return fail("請確認送出的資料格式。", 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return fail("請確認送出的資料格式。", 400);
   const tenantId = body.tenantId;
   if (!uuid(tenantId)) return fail("店家識別碼格式錯誤。", 400);
   if (!(await canManage(supabase, userId, tenantId))) return fail("只有店家負責人或管理者可以修改商品規格。", 403);
