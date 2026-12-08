@@ -124,7 +124,7 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
     await page.getByLabel("電子郵件").fill("e2e-owner@haoshiguang.test");
     await page.getByLabel("密碼").fill("LocalOnly-E2E-Password-2026!");
     await page.getByRole("button", { name: "登入管理後台" }).click();
-    await expect(page).toHaveURL(/\\/merchant\\/orders$/);
+    await expect(page).toHaveURL(new RegExp("/merchant/orders$"));
     await page.goto("/merchant/modifiers");
     const groupCard = page.locator(".modifier-group-card").filter({ hasText: groupName });
     const optionRow = groupCard.locator(".modifier-options > div").filter({ hasText: optionName });
