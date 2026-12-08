@@ -7,7 +7,7 @@ const admin = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
-test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({ page }) => {
+test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({ page, request }) => {
   const { data: tenant, error: tenantError } = await admin.from("tenants")
     .select("id").eq("slug", "laozhang").single();
   expect(tenantError).toBeNull();
@@ -40,6 +40,39 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
       tenant_id: tenant!.id, product_id: product!.id, group_id: group!.id,
     });
     expect(assignmentError).toBeNull();
+
+    const trustedIpHeader = (process.env.TRUSTED_CLIENT_IP_PROVIDER || "netlify").trim().toLowerCase() === "vercel"
+      ? "x-vercel-forwarded-for" : "x-nf-client-connection-ip";
+    const invalidCheckout = (phone: string, selections: unknown[]) => request.post("/api/orders", {
+      data: {
+        storeSlug: "laozhang", customerName: "E2E 規格驗證", customerPhone: phone,
+        fulfillment: "takeaway", items: [{ productId: product!.id, quantity: 1, selections }],
+      },
+      headers: {
+        "Idempotency-Key": crypto.randomUUID(),
+        [trustedIpHeader]: "203.0.113.44",
+      },
+    });
+    const missingRequired = await invalidCheckout("0987654301", []);
+    expect(missingRequired.status()).toBe(409);
+    const forgedGroup = await invalidCheckout("0987654302", [{
+      groupId: "00000000-0000-4000-8000-000000000000", optionIds: [],
+    }]);
+    expect(forgedGroup.status()).toBe(409);
+    const duplicateOption = await invalidCheckout("0987654303", [{
+      groupId: group!.id, optionIds: [option!.id, option!.id],
+    }]);
+    expect(duplicateOption.status()).toBe(409);
+    const { error: disableOptionError } = await admin.from("modifier_options")
+      .update({ is_available: false }).eq("id", option!.id);
+    expect(disableOptionError).toBeNull();
+    const unavailableOption = await invalidCheckout("0987654304", [{
+      groupId: group!.id, optionIds: [option!.id],
+    }]);
+    expect(unavailableOption.status()).toBe(409);
+    const { error: restoreOptionError } = await admin.from("modifier_options")
+      .update({ is_available: true }).eq("id", option!.id);
+    expect(restoreOptionError).toBeNull();
 
     await page.goto("/store/laozhang");
     await expect(page.getByRole("heading", { name: "老張麵店" })).toBeVisible();
@@ -85,6 +118,27 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
 
     await page.getByRole("link", { name: /查看訂單進度/ }).click();
     await expect(page.getByText(groupName + "：" + optionName)).toBeVisible();
+
+    await page.goto("/merchant/login");
+    await page.getByLabel("電子郵件").fill("e2e-owner@haoshiguang.test");
+    await page.getByLabel("密碼").fill("LocalOnly-E2E-Password-2026!");
+    await page.getByRole("button", { name: "登入管理後台" }).click();
+    await expect(page).toHaveURL(/\\/merchant\\/orders$/);
+    await page.goto("/merchant/modifiers");
+    const groupCard = page.locator(".modifier-group-card").filter({ hasText: groupName });
+    const optionRow = groupCard.locator(".modifier-options > div").filter({ hasText: optionName });
+    await optionRow.getByRole("button", { name: "編輯" }).click();
+    await optionRow.getByLabel("選項名稱").fill(optionName + " 已改名");
+    await optionRow.getByLabel("加價（元）").fill("20");
+    await optionRow.getByRole("button", { name: "儲存" }).click();
+    await expect(page.getByRole("status")).toContainText("規格選項已更新");
+    await expect(groupCard.getByText(optionName + " 已改名")).toBeVisible();
+
+    const { data: persistedSnapshot, error: persistedSnapshotError } = await admin
+      .from("order_item_options").select("group_name,option_name,price_delta")
+      .eq("order_item_id", orderItem!.id);
+    expect(persistedSnapshotError).toBeNull();
+    expect(persistedSnapshot).toEqual([{ group_name: groupName, option_name: optionName, price_delta: 15 }]);
   } finally {
     await admin.from("product_modifier_groups").delete().eq("group_id", group!.id);
     await admin.from("modifier_groups").delete().eq("id", group!.id);
