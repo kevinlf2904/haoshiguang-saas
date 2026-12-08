@@ -18,7 +18,7 @@ type Order = {
   fulfillment: "takeaway" | "dine_in";
   table_label: string | null;
   created_at: string;
-  order_items: { id: string; product_name: string; unit_price: number; quantity: number; line_total: number }[];
+  order_items: { id: string; product_name: string; unit_price: number; quantity: number; line_total: number; order_item_options?: { group_name: string; option_name: string; price_delta: number }[] }[];
 };
 
 const statusLabels: Record<Order["status"], string> = {
@@ -128,7 +128,7 @@ export default function OrderTrackingClient() {
             <div className="tracking-items">
               <h2>餐點明細</h2>
               {order.order_items.map(item => <div className="tracking-item" key={item.id}>
-                <span>{item.product_name} × {item.quantity}</span><strong>{money(item.line_total)}</strong>
+                <span>{item.product_name} × {item.quantity}{item.order_item_options?.length ? <small className="tracking-item-options">{item.order_item_options.map(option => option.group_name + "：" + option.option_name).join(" · ")}</small> : null}</span><strong>{money(item.line_total)}</strong>
               </div>)}
             </div>
             {updatedAt && <p className="tracking-updated">最後更新：{updatedAt.toLocaleTimeString("zh-TW")}</p>}
