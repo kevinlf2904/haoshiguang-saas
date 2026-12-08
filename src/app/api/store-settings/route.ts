@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (!url || !key) return NextResponse.json({ error: "店家資訊暫時無法讀取。" }, { status: 503 });
   const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // All storefront data is fetched with the public anon client and is constrained by RLS.
+  // All public storefront data is read through anon access and tenant-scoped RLS.
   const { data: tenant, error: tenantError } = await supabase.from("tenants")
     .select("id,name,slug,phone,address,is_active").eq("slug", slug).maybeSingle();
   if (tenantError || !tenant || !tenant.is_active) {
@@ -21,8 +21,7 @@ export async function GET(request: NextRequest) {
   }
 
   const [{ data: settings, error: settingsError }, { data: categories, error: categoriesError }] = await Promise.all([
-    supabase.from("store_settings")
-      .select("is_accepting_orders,prep_time_minutes,weekly_hours,closed_dates")
+    supabase.from("store_settings").select("is_accepting_orders,prep_time_minutes,weekly_hours,closed_dates")
       .eq("tenant_id", tenant.id).maybeSingle(),
     supabase.from("categories").select("id,name,sort_order,is_active")
       .eq("tenant_id", tenant.id).eq("is_active", true).order("sort_order").order("name"),
@@ -42,10 +41,46 @@ export async function GET(request: NextRequest) {
     products = data || [];
   }
 
+  const productIds = products.map(product => product.id);
+  const modifierGroupsByProduct: Record<string, {
+    id: string; name: string; selection_type: "single" | "multiple"; is_required: boolean;
+    min_selections: number; max_selections: number; sort_order: number;
+    options: { id: string; name: string; price_delta: number; sort_order: number }[];
+  }[]> = {};
+
+  if (productIds.length) {
+    const [{ data: groups, error: groupError }, { data: options, error: optionError },
+      { data: assignments, error: assignmentError }] = await Promise.all([
+      supabase.from("modifier_groups")
+        .select("id,name,selection_type,is_required,min_selections,max_selections,sort_order")
+        .eq("tenant_id", tenant.id).eq("is_active", true).order("sort_order"),
+      supabase.from("modifier_options")
+        .select("id,group_id,name,price_delta,sort_order")
+        .eq("tenant_id", tenant.id).eq("is_available", true).order("sort_order"),
+      supabase.from("product_modifier_groups")
+        .select("product_id,group_id,sort_order")
+        .eq("tenant_id", tenant.id).eq("is_active", true).in("product_id", productIds).order("sort_order"),
+    ]);
+    if (groupError || optionError || assignmentError) {
+      return NextResponse.json({ error: "商品規格暫時無法讀取。" }, { status: 503 });
+    }
+    const groupRows = groups || [];
+    const optionRows = options || [];
+    for (const assignment of assignments || []) {
+      const group = groupRows.find(row => row.id === assignment.group_id);
+      if (!group) continue;
+      const optionsForGroup = optionRows.filter(option => option.group_id === group.id);
+      const target = modifierGroupsByProduct[assignment.product_id] || [];
+      target.push({ ...group, options: optionsForGroup });
+      modifierGroupsByProduct[assignment.product_id] = target;
+    }
+  }
+
   return NextResponse.json({
     tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, phone: tenant.phone, address: tenant.address },
     settings: settings || { is_accepting_orders: true, prep_time_minutes: 20, weekly_hours: {}, closed_dates: [] },
     categories: categories || [],
     products,
+    modifierGroupsByProduct,
   }, { headers: { "Cache-Control": "no-store" } });
 }

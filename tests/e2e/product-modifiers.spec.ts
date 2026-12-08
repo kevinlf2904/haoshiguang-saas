@@ -1,0 +1,92 @@
+import { test, expect } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+
+const admin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
+test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({ page }) => {
+  const { data: tenant, error: tenantError } = await admin.from("tenants")
+    .select("id").eq("slug", "laozhang").single();
+  expect(tenantError).toBeNull();
+  expect(tenant).not.toBeNull();
+
+  const { data: product, error: productError } = await admin.from("products")
+    .select("id,name,price").eq("tenant_id", tenant!.id).eq("is_available", true)
+    .order("sort_order").limit(1).single();
+  expect(productError).toBeNull();
+  expect(product).not.toBeNull();
+
+  const groupName = "E2E 必選加購";
+  const optionName = "E2E 加蛋";
+  const { data: group, error: groupError } = await admin.from("modifier_groups").insert({
+    tenant_id: tenant!.id, name: groupName, selection_type: "single",
+    is_required: true, min_selections: 1, max_selections: 1,
+  }).select("id").single();
+  expect(groupError).toBeNull();
+  expect(group).not.toBeNull();
+
+  let orderNumber: number | null = null;
+  try {
+    const { data: option, error: optionError } = await admin.from("modifier_options").insert({
+      tenant_id: tenant!.id, group_id: group!.id, name: optionName, price_delta: 15,
+    }).select("id").single();
+    expect(optionError).toBeNull();
+    expect(option).not.toBeNull();
+
+    const { error: assignmentError } = await admin.from("product_modifier_groups").insert({
+      tenant_id: tenant!.id, product_id: product!.id, group_id: group!.id,
+    });
+    expect(assignmentError).toBeNull();
+
+    await page.goto("/store/laozhang");
+    await expect(page.getByRole("heading", { name: "老張麵店" })).toBeVisible();
+    await page.getByRole("button", { name: "加入" + product!.name }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: product!.name })).toBeVisible();
+    await dialog.getByLabel(optionName).check();
+    await expect(dialog.getByRole("button", { name: "加入購物車" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "加入購物車" }).click();
+
+    await page.getByLabel("稱呼").fill("E2E 規格測試");
+    await page.getByLabel("聯絡電話").fill("0987654321");
+    await page.route("**/api/orders", async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      const forged = route.request().postDataJSON() as { items: Record<string, unknown>[] };
+      forged.items = forged.items.map(item => ({
+        ...item, price: 1, unit_price: 1,
+        selections: (item.selections as Record<string, unknown>[]).map(selection => ({ ...selection, price_delta: -9999 })),
+      }));
+      await route.continue({ postData: JSON.stringify(forged) });
+    });
+    const responsePromise = page.waitForResponse(response =>
+      response.url().includes("/api/orders") && response.request().method() === "POST");
+    await page.getByRole("button", { name: /送出訂單/ }).click();
+    const response = await responsePromise;
+    expect(response.status()).toBe(201);
+    const payload = await response.json() as { order?: { order_number: number; total: number; tracking_token: string } };
+    expect(payload.order?.total).toBe(product!.price + 15);
+    orderNumber = payload.order!.order_number;
+
+    const { data: order, error: orderError } = await admin.from("orders")
+      .select("id,total").eq("tenant_id", tenant!.id).eq("order_number", orderNumber).single();
+    expect(orderError).toBeNull();
+    expect(order?.total).toBe(product!.price + 15);
+    const { data: orderItem, error: itemError } = await admin.from("order_items")
+      .select("id,unit_price,line_total").eq("order_id", order!.id).single();
+    expect(itemError).toBeNull();
+    expect(orderItem?.unit_price).toBe(product!.price + 15);
+    const { data: snapshots, error: snapshotError } = await admin.from("order_item_options")
+      .select("group_name,option_name,price_delta").eq("order_item_id", orderItem!.id);
+    expect(snapshotError).toBeNull();
+    expect(snapshots).toEqual([{ group_name: groupName, option_name: optionName, price_delta: 15 }]);
+
+    await page.getByRole("link", { name: /查看訂單進度/ }).click();
+    await expect(page.getByText(groupName + "：" + optionName)).toBeVisible();
+  } finally {
+    await admin.from("product_modifier_groups").delete().eq("group_id", group!.id);
+    await admin.from("modifier_groups").delete().eq("id", group!.id);
+  }
+});

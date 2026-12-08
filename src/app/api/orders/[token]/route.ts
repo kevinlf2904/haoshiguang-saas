@@ -44,7 +44,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ to
 
   const { data: order, error: orderError } = await supabase
     .from("orders")
-    .select("id,order_number,status,payment_status,total,fulfillment,table_label,created_at,order_items(id,product_name,unit_price,quantity,line_total)")
+    .select("id,order_number,status,payment_status,total,fulfillment,table_label,created_at,order_items(id,product_name,unit_price,quantity,line_total,order_item_options(group_name,option_name,price_delta))")
     .eq("id", access.order_id)
     .maybeSingle();
 

@@ -25,7 +25,7 @@ const transitions: Record<OrderStatus, OrderStatus[]> = {
   cancelled: [],
 };
 const ORDER_SELECT =
-  "id,order_number,customer_name,customer_phone,fulfillment,table_label,note,status,payment_status,total,created_at,order_items(id,product_name,unit_price,quantity,line_total)";
+  "id,order_number,customer_name,customer_phone,fulfillment,table_label,note,status,payment_status,total,created_at,order_items(id,product_name,unit_price,quantity,line_total,order_item_options(group_name,option_name,price_delta))";
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 async function authenticatedClient() {
