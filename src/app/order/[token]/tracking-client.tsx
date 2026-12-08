@@ -18,7 +18,7 @@ type Order = {
   fulfillment: "takeaway" | "dine_in";
   table_label: string | null;
   created_at: string;
-  order_items: { id: string; product_name: string; unit_price: number; quantity: number; line_total: number }[];
+  order_items: { id: string; product_name: string; unit_price: number; quantity: number; line_total: number; order_item_options?: { group_name: string; option_name: string; price_delta: number }[] }[];
 };
 
 const statusLabels: Record<Order["status"], string> = {
