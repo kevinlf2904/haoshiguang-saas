@@ -129,9 +129,10 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
     const groupCard = page.locator(".modifier-group-card").filter({ hasText: groupName });
     const optionRow = groupCard.locator(".modifier-options > div").filter({ hasText: optionName });
     await optionRow.getByRole("button", { name: "編輯" }).click();
-    await optionRow.getByLabel("選項名稱").fill(optionName + " 已改名");
-    await optionRow.getByLabel("加價（元）").fill("20");
-    await optionRow.getByRole("button", { name: "儲存" }).click();
+    const editForm = groupCard.locator(".modifier-option-edit");
+    await editForm.getByLabel("選項名稱").fill(optionName + " 已改名");
+    await editForm.getByLabel("加價（元）").fill("20");
+    await editForm.getByRole("button", { name: "儲存" }).click();
     await expect(page.getByRole("status")).toContainText("規格選項已更新");
     await expect(groupCard.getByText(optionName + " 已改名")).toBeVisible();
 
