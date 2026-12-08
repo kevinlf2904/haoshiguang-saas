@@ -8,6 +8,12 @@ const admin = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
+const anonymous = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
 test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({ page, request }) => {
   const { data: tenant, error: tenantError } = await admin.from("tenants")
     .select("id").eq("slug", "laozhang").single();
@@ -41,6 +47,15 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
       tenant_id: tenant!.id, product_id: product!.id, group_id: group!.id,
     });
     expect(assignmentError).toBeNull();
+
+    const { data: publicGroups, error: publicGroupsError } = await anonymous
+      .from("modifier_groups").select("id").eq("id", group!.id);
+    expect(publicGroupsError).toBeNull();
+    expect(publicGroups).toHaveLength(1);
+    const { data: publicOptions, error: publicOptionsError } = await anonymous
+      .from("modifier_options").select("id").eq("id", option!.id);
+    expect(publicOptionsError).toBeNull();
+    expect(publicOptions).toHaveLength(1);
 
     const trustedIpHeader = (process.env.TRUSTED_CLIENT_IP_PROVIDER || "netlify").trim().toLowerCase() === "vercel"
       ? "x-vercel-forwarded-for" : "x-nf-client-connection-ip";
