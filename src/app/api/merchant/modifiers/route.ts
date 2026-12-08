@@ -175,7 +175,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.priceDelta !== undefined) {
       if (!Number.isSafeInteger(body.priceDelta) || Number(body.priceDelta) < -10000000 || Number(body.priceDelta) > 10000000) return fail("加價格式錯誤。", 400);
-      updates.price_delta = body.priceDelta;
+      updates.price_delta = Number(body.priceDelta);
     }
     if (body.isAvailable !== undefined) {
       if (typeof body.isAvailable !== "boolean") return fail("選項狀態格式錯誤。", 400);
