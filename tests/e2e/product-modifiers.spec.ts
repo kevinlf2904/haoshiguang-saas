@@ -125,6 +125,20 @@ test("商品規格選擇由資料庫重新計價並保存訂單快照", async ({
     await page.getByLabel("密碼").fill("LocalOnly-E2E-Password-2026!");
     await page.getByRole("button", { name: "登入管理後台" }).click();
     await expect(page).toHaveURL(new RegExp("/merchant/orders$"));
+    // Authenticated API must reject non-object JSON roots consistently.
+    for (const method of ["POST", "PATCH"]) {
+      for (const malformed of ["null", "[]", "true", "123", "\"text\""]) {
+        const status = await page.evaluate(async ({ method, malformed }) => {
+          const response = await fetch("/api/merchant/modifiers", {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: malformed,
+          });
+          return response.status;
+        }, { method, malformed });
+        expect(status).toBe(400);
+      }
+    }
     await page.goto("/merchant/modifiers");
     const groupCard = page.locator(".modifier-group-card").filter({ hasText: groupName });
     const optionRow = groupCard.locator(".modifier-options > div").filter({ hasText: optionName });
