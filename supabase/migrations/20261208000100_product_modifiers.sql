@@ -448,7 +448,7 @@ begin
     loop
       if not exists (
         select 1 from jsonb_array_elements(v_selections) as s(value)
-        where s.value ->> 'group_id' = v_group_record.id::text
+        where lower(s.value ->> 'group_id') = v_group_record.id::text
       ) then
         raise exception 'modifier_selection_invalid' using errcode = '22023';
       end if;
