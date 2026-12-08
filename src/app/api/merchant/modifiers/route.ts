@@ -4,6 +4,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+type GroupUpdates = { name?: string; is_active?: boolean };
+type OptionUpdates = { name?: string; price_delta?: number; is_available?: boolean };
 const uuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
@@ -91,7 +93,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase.from("modifier_groups").insert({
       tenant_id: tenantId, name: body.name.trim(), selection_type: body.selectionType,
       is_required: body.isRequired, min_selections: min, max_selections: max,
-      sort_order: Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
+      sort_order: typeof body.sortOrder === "number" && Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
     }).select("id,name,selection_type,is_required,min_selections,max_selections,sort_order,is_active").single();
     if (error) return fail(error.code === "23505" ? "新增規格群組失敗，請確認名稱與設定。" : "新增規格群組失敗。", 400);
     return NextResponse.json({ group: data }, { status: 201 });
@@ -106,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (!group) return fail("找不到規格群組。", 404);
     const { data, error } = await supabase.from("modifier_options").insert({
       tenant_id: tenantId, group_id: body.groupId, name: body.name.trim(),
-      price_delta: body.priceDelta, sort_order: Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
+      price_delta: Number(body.priceDelta), sort_order: typeof body.sortOrder === "number" && Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
     }).select("id,group_id,name,price_delta,sort_order,is_available").single();
     if (error) return fail("新增規格選項失敗。", 400);
     return NextResponse.json({ option: data }, { status: 201 });
@@ -146,7 +148,7 @@ export async function PATCH(request: NextRequest) {
 
   if (body.action === "group") {
     if (!uuid(body.id)) return fail("規格群組識別碼格式錯誤。", 400);
-    const updates: Record<string, unknown> = {};
+    const updates: GroupUpdates = {};
     if (body.name !== undefined) {
       if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60) return fail("規格群組名稱需為 1 至 60 個字。", 400);
       updates.name = body.name.trim();
@@ -166,7 +168,7 @@ export async function PATCH(request: NextRequest) {
 
   if (body.action === "option") {
     if (!uuid(body.id)) return fail("規格選項識別碼格式錯誤。", 400);
-    const updates: Record<string, unknown> = {};
+    const updates: OptionUpdates = {};
     if (body.name !== undefined) {
       if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60) return fail("選項名稱需為 1 至 60 個字。", 400);
       updates.name = body.name.trim();
