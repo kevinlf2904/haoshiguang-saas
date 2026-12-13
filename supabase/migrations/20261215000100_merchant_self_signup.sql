@@ -357,7 +357,58 @@ as $$
 $$;
 
 -- Staff invitations send platform email, so only approved, live stores may
--- invite, and each store may invite at most 10 people per 24 hours.
+-- invite, and each store may send at most 10 invitation emails per 24 hours.
+-- The API reserves a slot with reserve_tenant_invite_email before Auth sends
+-- the email. Both the reservation and the invite trigger take the same
+-- per-store lock, so concurrent requests cannot slip past the limit.
+create table public.tenant_invite_email_sends (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  normalized_email text not null,
+  actor_user_id uuid,
+  created_at timestamptz not null default now()
+);
+
+create index tenant_invite_email_sends_recent_idx
+  on public.tenant_invite_email_sends (tenant_id, created_at);
+
+alter table public.tenant_invite_email_sends enable row level security;
+revoke all on public.tenant_invite_email_sends from public, anon, authenticated;
+
+create or replace function public.reserve_tenant_invite_email(
+  target_tenant_id uuid,
+  target_email text,
+  actor_user_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(target_tenant_id::text || ':invite-quota', 0)
+  );
+  if not exists (
+    select 1 from public.tenants t
+    where t.id = target_tenant_id and t.status = 'active' and t.is_active
+  ) then
+    raise exception 'tenant_not_active' using errcode = '42501';
+  end if;
+  if (
+    select count(*) from public.tenant_invite_email_sends s
+    where s.tenant_id = target_tenant_id and s.created_at > now() - interval '24 hours'
+  ) >= 10 then
+    raise exception 'tenant_invite_rate_limited' using errcode = '54000';
+  end if;
+  insert into public.tenant_invite_email_sends (tenant_id, normalized_email, actor_user_id)
+  values (target_tenant_id, lower(btrim(target_email)), actor_user_id);
+end;
+$$;
+
+revoke all on function public.reserve_tenant_invite_email(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.reserve_tenant_invite_email(uuid, text, uuid) to service_role;
+
 create or replace function public.enforce_tenant_member_invite_policy()
 returns trigger
 language plpgsql
@@ -365,6 +416,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(new.tenant_id::text || ':invite-quota', 0)
+  );
   if not exists (
     select 1 from public.tenants t
     where t.id = new.tenant_id and t.status = 'active' and t.is_active
@@ -387,7 +441,8 @@ create trigger tenant_membership_invites_policy
   before insert on public.tenant_membership_invites
   for each row execute function public.enforce_tenant_member_invite_policy();
 
--- A store waiting for review (or rejected/suspended) cannot turn on ordering.
+-- A store waiting for review (or rejected/suspended) cannot turn on ordering,
+-- whether by updating its settings row or by deleting and re-inserting it.
 create or replace function public.enforce_store_accepting_orders_policy()
 returns trigger
 language plpgsql
@@ -395,11 +450,19 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.is_accepting_orders and not old.is_accepting_orders and not exists (
-    select 1 from public.tenants t
-    where t.id = new.tenant_id and t.status = 'active' and t.is_active
-  ) then
-    raise exception 'tenant_not_active' using errcode = '42501';
+  if new.is_accepting_orders
+     and (tg_op = 'INSERT' or not old.is_accepting_orders)
+     and not exists (
+       select 1 from public.tenants t
+       where t.id = new.tenant_id and t.status = 'active' and t.is_active
+     ) then
+    if tg_op = 'INSERT' then
+      -- New settings rows (including the default row created with every
+      -- store) start closed until the store is approved.
+      new.is_accepting_orders := false;
+    else
+      raise exception 'tenant_not_active' using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
@@ -408,5 +471,9 @@ $$;
 revoke all on function public.enforce_store_accepting_orders_policy() from public, anon, authenticated;
 
 create trigger store_settings_accepting_orders_policy
-  before update of is_accepting_orders on public.store_settings
+  before insert or update of is_accepting_orders on public.store_settings
   for each row execute function public.enforce_store_accepting_orders_policy();
+
+-- Supabase grants table-wide privileges on public tables by default. The app
+-- never deletes a store's settings row, so browsers may not either.
+revoke delete, truncate on public.store_settings from anon, authenticated;

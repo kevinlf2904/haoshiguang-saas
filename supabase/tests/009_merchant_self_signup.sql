@@ -28,6 +28,16 @@ begin
   if has_column_privilege('authenticated', 'public.tenants', 'status', 'UPDATE') then
     raise exception 'authenticated must not update tenant status';
   end if;
+  if has_table_privilege('authenticated', 'public.store_settings', 'DELETE') then
+    raise exception 'authenticated must not delete store settings';
+  end if;
+  if has_table_privilege('authenticated', 'public.tenant_invite_email_sends', 'SELECT')
+     or has_table_privilege('authenticated', 'public.tenant_invite_email_sends', 'INSERT') then
+    raise exception 'authenticated must not read or write invite email reservations';
+  end if;
+  if has_function_privilege('authenticated', 'public.reserve_tenant_invite_email(uuid,text,uuid)', 'EXECUTE') then
+    raise exception 'authenticated must not reserve invite emails directly';
+  end if;
   if has_column_privilege('anon', 'public.tenants', 'created_by', 'SELECT')
      or has_column_privilege('anon', 'public.tenants', 'review_note', 'SELECT')
      or has_column_privilege('anon', 'public.tenants', 'status', 'SELECT') then
@@ -193,6 +203,36 @@ exception when others then
   if sqlerrm <> 'tenant_not_active' then raise; end if;
 end $$;
 reset role;
+
+-- Supabase grants DELETE on public tables by default. Even if a settings row
+-- is deleted, re-inserting it cannot open ordering before approval.
+delete from public.store_settings
+where tenant_id = (select id from public.tenants where slug = 'new-shop');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000001', false);
+insert into public.store_settings(tenant_id, is_accepting_orders)
+values ((select id from public.tenants where slug = 'new-shop'), true);
+reset role;
+do $$
+begin
+  if exists (
+    select 1 from public.store_settings s join public.tenants t on t.id = s.tenant_id
+    where t.slug = 'new-shop' and s.is_accepting_orders
+  ) then
+    raise exception 'pending store must not open ordering by re-inserting settings';
+  end if;
+end $$;
+
+-- A pending store cannot reserve invitation emails.
+do $$
+begin
+  perform public.reserve_tenant_invite_email(
+    (select id from public.tenants where slug = 'new-shop'), 'someone@example.test',
+    '30000000-0000-4000-8000-000000000001');
+  raise exception 'pending store must not reserve invitation emails';
+exception when others then
+  if sqlerrm <> 'tenant_not_active' then raise; end if;
+end $$;
 
 -- A pending store cannot send staff invitations.
 do $$
@@ -371,6 +411,25 @@ begin
     insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
     values (v_tenant, 'invitee11@example.test', '40000000-0000-4000-8000-000000000011', 'staff', '30000000-0000-4000-8000-000000000001');
     raise exception 'eleventh invite in 24 hours must be rejected';
+  exception when others then
+    if sqlerrm <> 'tenant_invite_rate_limited' then raise; end if;
+  end;
+end $$;
+
+-- Approved stores may send at most 10 invitation emails per 24 hours,
+-- reserved before Auth sends each email.
+do $$
+declare v_tenant uuid;
+begin
+  select id into v_tenant from public.tenants where slug = 'new-shop';
+  for n in 1..10 loop
+    perform public.reserve_tenant_invite_email(v_tenant, 'mail' || n || '@example.test',
+      '30000000-0000-4000-8000-000000000001');
+  end loop;
+  begin
+    perform public.reserve_tenant_invite_email(v_tenant, 'mail11@example.test',
+      '30000000-0000-4000-8000-000000000001');
+    raise exception 'eleventh invitation email in 24 hours must be rejected';
   exception when others then
     if sqlerrm <> 'tenant_invite_rate_limited' then raise; end if;
   end;

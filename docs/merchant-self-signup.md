@@ -23,8 +23,8 @@
 - 函式：`check_tenant_slug`、`create_tenant_application`（需已驗證 email、每帳號一間店、24 小時最多 3 次申請）、`list_my_tenant_applications`、`list_tenant_applications`、`review_tenant_application`。
 - `tenants` 的公開讀取改為欄位授權：顧客端只讀得到店名、網址、電話、地址等欄位；申請人與審核紀錄不公開。
 - `has_tenant_role` 改為只在店家狀態是審核中或已上架時成立：被退回或停權的店，負責人與管理者不能再修改菜單、設定或資料。
-- 只有已上架的店可以邀請會員，每間店 24 小時最多 10 位（API 先擋，資料庫觸發器再擋一次）。
-- 審核中的店不能把「接受訂單」打開，通過後由店家自己打開。
+- 只有已上架的店可以邀請會員。每間店 24 小時最多寄出 10 封邀請信：API 在寄信前呼叫 `reserve_tenant_invite_email` 預留名額（只給 service role，資料庫以每店一把鎖排隊，同時送出的請求也不會超過）；邀請紀錄的觸發器用同一把鎖再擋一次。
+- 審核中的店不能把「接受訂單」打開，通過後由店家自己打開。營業設定被刪掉再新增時，新的一筆一律先關閉接單；瀏覽器端也沒有刪除營業設定的權限。
 
 ## 上線前要做（需要負責人同意，正式環境）
 
@@ -33,7 +33,9 @@
 3. Supabase Auth 設定：
    - 開啟 Email signup，開啟 Confirm email。
    - 設定自訂 SMTP（Supabase 內建寄信只寄給組織成員，正式使用一定要換）。
-   - Site URL 設為正式網址。Redirect URLs 加入 `<正式網址>/auth/confirm**`，並視需要加入 Preview 網域（例如 `https://deploy-preview-*--haoshiguang.netlify.app/auth/confirm**`）。結尾的 `**` 讓帶 `?next=...` 的網址也能符合。
+   - Site URL 設為正式網址。Redirect URLs 只加入 `<正式網址>/auth/confirm**`，結尾的 `**` 讓帶 `?next=...` 的網址也能符合。
+   - **不要把 Preview 網域加進正式專案。** Preview 部署跑的是各 PR 的程式碼，應連到獨立的 Supabase Preview 專案；Preview 網域（例如 `https://deploy-preview-*--haoshiguang.netlify.app/auth/confirm**`）只加在 Preview 專案。
+   - 設定 Auth 的 Rate Limits（寄信數、註冊數），並開啟 CAPTCHA（Cloudflare Turnstile 或 hCaptcha）。註冊與忘記密碼由瀏覽器直接呼叫 Supabase Auth，任何人都能讓平台寄信到任意信箱，這兩項是寄信濫用的主要防線。開啟 CAPTCHA 後，`signUp` 與 `resetPasswordForEmail` 要帶 `captchaToken`（尚未實作，見已知限制）。
    - **必做：把「Confirm signup」與「Reset password」信件範本改成 token_hash 連結。** 預設範本走 PKCE（`code`），只能在同一個瀏覽器打開；在電腦註冊、用手機開信會失敗。改成下面這樣，任何裝置都能打開：
 
      Confirm signup：
@@ -53,6 +55,10 @@
 - `suspended`（停權）狀態目前沒有進出的操作頁面。
 - 平台審核清單沒有分頁。
 - 審核中的店仍可在店家資料頁把電話或地址清空、店名改到 80 字（審核時管理員會看到目前內容）。
+- 註冊與忘記密碼頁尚未接 CAPTCHA；正式開放註冊前要先接上，並在 Supabase 開啟。
+- 員工邀請只能邀請還沒有帳號的 email。開放註冊後，已自己註冊過的人（包含別人先用他的 email 註冊但未驗證）會邀請失敗，需要另做「把既有帳號加入店家」的流程。查詢既有邀請帳號是分頁掃描 Auth 使用者，帳號數很多時會變慢，之後改成資料庫查詢。
+- 已退回的店，負責人看不到自己原本的分類與商品（讀取權限跟著店家狀態收掉），重新申請要重建菜單。
+- 已退回的店，負責人仍可移除既有成員（不影響資料安全）。
 
 ## 本機
 

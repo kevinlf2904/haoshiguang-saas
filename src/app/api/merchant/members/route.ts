@@ -6,8 +6,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const runtime = "nodejs";
 
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status });
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_INVITES_PER_DAY = 10;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -162,13 +160,19 @@ export async function POST(request: NextRequest) {
 
   let newlyInvited = false;
   if (!invitedUser) {
-    // Same limit as the database trigger, checked before Auth sends an email.
-    const { count: recentInvites, error: countError } = await admin.from("tenant_membership_invites")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", body.tenantId)
-      .gt("created_at", new Date(Date.now() - DAY_MS).toISOString());
-    if (countError) return fail("無法確認邀請次數，請稍後再試。", 503);
-    if ((recentInvites ?? 0) >= MAX_INVITES_PER_DAY) return fail("每間店 24 小時內最多邀請 10 位會員，請明天再試。", 429);
+    // Reserve one of the store's daily invitation emails before Auth sends it.
+    // The database serializes reservations per store, so concurrent requests
+    // cannot exceed the limit.
+    const { error: reserveError } = await admin.rpc("reserve_tenant_invite_email", {
+      target_tenant_id: body.tenantId,
+      target_email: email,
+      actor_user_id: userId,
+    });
+    if (reserveError) {
+      if (reserveError.code === "54000") return fail("每間店 24 小時內最多寄出 10 封會員邀請，請明天再試。", 429);
+      if (reserveError.code === "42501") return fail("店家通過平台審核後才能邀請會員。", 403);
+      return fail("無法確認邀請次數，請稍後再試。", 503);
+    }
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { [MEMBER_INVITE_MARKER]: marker },
     });

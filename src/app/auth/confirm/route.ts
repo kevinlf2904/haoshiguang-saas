@@ -14,7 +14,8 @@ function redirect(url: URL) {
   return response;
 }
 
-const otpTypes: EmailOtpType[] = ["signup", "email", "recovery", "invite", "magiclink", "email_change"];
+// Only the two links this flow sends: signup confirmation and password reset.
+const otpTypes: EmailOtpType[] = ["signup", "email", "recovery"];
 
 // Landing point for Supabase email links (signup confirmation and password reset).
 // Supports both the token_hash template and the PKCE code flow.
