@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, LEGAL_OPERATOR_NAME, LEGAL_PAGES_DRAFT } from "@/lib/legal";
+import { BrandName } from "@/app/_components/brand-name";
 
-export const metadata: Metadata = { title: "隱私權政策｜好食光" };
+export const metadata: Metadata = { title: "隱私權政策｜好在有食光" };
 
 export default function PrivacyPage() {
   return <main className="legal">
-    <Link href="/" className="brand">好食光 · HAOSHIGUANG</Link>
+    <Link href="/" className="brand"><BrandName /></Link>
     <h1>隱私權政策</h1>
     <p className="legal-meta">最後更新：{LEGAL_LAST_UPDATED}</p>
     {LEGAL_PAGES_DRAFT && <p className="legal-draft" role="note">本頁為草稿，內容將於正式開放前確認。</p>}
 
-    <p>好食光（以下稱「本平台」）由{LEGAL_OPERATOR_NAME}營運。本政策依個人資料保護法說明我們蒐集哪些資料、如何使用與保存，以及您的權利。</p>
+    <p>好在有食光（以下稱「本平台」）由{LEGAL_OPERATOR_NAME}營運。本政策依個人資料保護法說明我們蒐集哪些資料、如何使用與保存，以及您的權利。</p>
 
     <h2>一、蒐集的資料</h2>
     <ul>

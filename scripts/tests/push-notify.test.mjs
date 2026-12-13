@@ -125,11 +125,11 @@ test("ops alerts go to the webhook and ops devices, then throttle for 10 minutes
     });
     const sender = fakeSender();
     const alertEnv = { ...env, OPS_ALERT_EMAILS: "Ops@Example.test", ALERT_WEBHOOK_URL: "https://hooks.example.test/x" };
-    const first = await sendOpsAlert({ kind: "test", title: "好食光｜測試", message: "訊息", supabase, env: alertEnv, sender, now: 1_000 });
+    const first = await sendOpsAlert({ kind: "test", title: "好在有食光｜測試", message: "訊息", supabase, env: alertEnv, sender, now: 1_000 });
     assert.equal(first.webhook, true);
     assert.deepEqual(first.push, { sent: 1, failed: 0, removed: 0 });
     assert.equal(requests.length, 1);
-    assert.match(requests[0].init.body, /好食光｜測試/);
+    assert.match(requests[0].init.body, /好在有食光｜測試/);
     const opsQuery = supabase.calls.find(call => call.table === "push_subscriptions" && call.op === "select");
     assert.deepEqual(opsQuery.filters, [["in", "user_email", ["ops@example.test"]]]);
 
@@ -149,7 +149,7 @@ test("ntfy webhook gets plain text with an encoded title, and http webhooks are 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { requests.push({ url, init }); return { ok: true }; };
   try {
-    const ntfy = await sendOpsAlert({ kind: "n", title: "好食光｜清理失敗", message: "請檢查", env: { ALERT_WEBHOOK_URL: "https://ntfy.sh/some-topic" } });
+    const ntfy = await sendOpsAlert({ kind: "n", title: "好在有食光｜清理失敗", message: "請檢查", env: { ALERT_WEBHOOK_URL: "https://ntfy.sh/some-topic" } });
     assert.equal(ntfy.webhook, true);
     assert.equal(requests[0].init.body, "請檢查");
     assert.match(requests[0].init.headers.Title, /^=\?UTF-8\?B\?/);

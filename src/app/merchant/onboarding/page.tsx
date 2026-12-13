@@ -101,7 +101,7 @@ export default function MerchantOnboardingPage() {
 
   return <main className="merchant-login-shell">
     <section className="merchant-login-card onboarding-card">
-      <Link className="merchant-login-brand" href="/">好食光</Link>
+      <Link className="merchant-login-brand" href="/">好在有食光</Link>
       <span className="merchant-login-kicker">OPEN YOUR STORE</span>
       <h1>建立你的店家</h1>
       {loading ? <p>讀取中…</p> : loadError ? <>

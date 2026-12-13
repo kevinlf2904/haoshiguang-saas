@@ -90,7 +90,7 @@ export default function MerchantProfilePage() {
 
   return <main className="merchant-profile-shell">
     <header className="merchant-profile-header">
-      <Link href="/" className="merchant-profile-brand">好食光 <span>店家管理</span></Link>
+      <Link href="/" className="merchant-profile-brand">好在有食光 <span>店家管理</span></Link>
       <nav>
         <Link href="/merchant/orders">訂單管理</Link>
         <Link href="/merchant/products">商品管理</Link>

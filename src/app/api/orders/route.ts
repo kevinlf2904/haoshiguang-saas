@@ -37,7 +37,7 @@ async function alertOrderFailure(
   // Capped so an alert can never hold the customer's response for long.
   await settleWithin(sendOpsAlert({
     kind: `order_failure:${reason}`,
-    title: "好食光｜下單失敗",
+    title: "好在有食光｜下單失敗",
     message: `店家 ${storeSlug} 有顧客下單失敗（${reason}），請盡快檢查。`,
     supabase,
   }), NOTIFY_DEADLINE_MS);

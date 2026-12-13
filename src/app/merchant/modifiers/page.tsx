@@ -20,7 +20,7 @@ export default function MerchantModifiersPage(){
  async function signOut(){await signOutMerchant();router.replace("/merchant/login");router.refresh();}
  const store=memberships.find(m=>m.tenant_id===tenantId)?.tenants;
  return <main className="merchant-modifiers-shell">
- <header className="merchant-modifiers-header"><Link href="/" className="merchant-modifiers-brand">好食光 <span>店家管理</span></Link><nav><Link href="/merchant/orders">訂單管理</Link><Link href="/merchant/products">商品管理</Link><Link href="/merchant/settings">營業設定</Link><Link href="/merchant/members">會員管理</Link><button onClick={signOut}>登出</button></nav></header>
+ <header className="merchant-modifiers-header"><Link href="/" className="merchant-modifiers-brand">好在有食光 <span>店家管理</span></Link><nav><Link href="/merchant/orders">訂單管理</Link><Link href="/merchant/products">商品管理</Link><Link href="/merchant/settings">營業設定</Link><Link href="/merchant/members">會員管理</Link><button onClick={signOut}>登出</button></nav></header>
  <section className="merchant-modifiers-intro"><div><span>PRODUCT OPTIONS</span><h1>規格與加購</h1><p>建立可重複套用的規格群組，再指定適用商品。</p></div>{memberships.length>1&&<label>目前店家<select value={tenantId} onChange={e=>{setTenantId(e.target.value);void load(e.target.value);}}>{memberships.map(m=>m.tenants&&<option key={m.tenant_id} value={m.tenant_id}>{m.tenants.name}</option>)}</select></label>}</section>
  {store&&<p className="modifier-store">目前管理：{store.name}（{store.slug}）</p>}{error&&<p className="modifier-error" role="alert">{error}</p>}{notice&&<p className="modifier-notice" role="status">{notice}</p>}
  {loading?<p>正在載入…</p>:!tenantId?<p>目前帳號尚未加入任何店家。</p>:!canManage?<p>目前帳號只有檢視權限。</p>:<>
