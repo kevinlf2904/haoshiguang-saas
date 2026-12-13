@@ -386,9 +386,19 @@ security definer
 set search_path = ''
 as $$
 begin
+  if coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'),
+    ''
+  ) <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(target_tenant_id::text || ':invite-quota', 0)
   );
+  -- Keep only a week of reservations; they exist to enforce the daily cap.
+  delete from public.tenant_invite_email_sends s
+  where s.tenant_id = target_tenant_id and s.created_at < now() - interval '7 days';
   if not exists (
     select 1 from public.tenants t
     where t.id = target_tenant_id and t.status = 'active' and t.is_active
@@ -416,6 +426,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- The daily email cap is enforced by reserve_tenant_invite_email before
+  -- Auth sends mail. Recording an invite whose email was already sent must
+  -- not be blocked by a count here, so this trigger only checks the store.
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.tenant_id::text || ':invite-quota', 0)
   );
@@ -424,12 +437,6 @@ begin
     where t.id = new.tenant_id and t.status = 'active' and t.is_active
   ) then
     raise exception 'tenant_not_active' using errcode = '42501';
-  end if;
-  if (
-    select count(*) from public.tenant_membership_invites i
-    where i.tenant_id = new.tenant_id and i.created_at > now() - interval '24 hours'
-  ) >= 10 then
-    raise exception 'tenant_invite_rate_limited' using errcode = '54000';
   end if;
   return new;
 end;
@@ -456,9 +463,9 @@ begin
        select 1 from public.tenants t
        where t.id = new.tenant_id and t.status = 'active' and t.is_active
      ) then
-    if tg_op = 'INSERT' then
-      -- New settings rows (including the default row created with every
-      -- store) start closed until the store is approved.
+    if tg_op = 'INSERT' and pg_catalog.pg_trigger_depth() > 1 then
+      -- The default settings row created by the tenants trigger starts
+      -- closed until the store is approved.
       new.is_accepting_orders := false;
     else
       raise exception 'tenant_not_active' using errcode = '42501';

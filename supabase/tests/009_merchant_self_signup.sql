@@ -205,25 +205,48 @@ end $$;
 reset role;
 
 -- Supabase grants DELETE on public tables by default. Even if a settings row
--- is deleted, re-inserting it cannot open ordering before approval.
+-- is deleted, re-inserting it (or upserting, as the settings API does)
+-- cannot open ordering before approval, and the owner gets a clear error.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000001', false);
+do $$
+begin
+  insert into public.store_settings(tenant_id, is_accepting_orders)
+  values ((select id from public.tenants where slug = 'new-shop'), true)
+  on conflict (tenant_id) do update set is_accepting_orders = excluded.is_accepting_orders;
+  raise exception 'pending store must not open ordering through upsert';
+exception when others then
+  if sqlerrm <> 'tenant_not_active' then raise; end if;
+end $$;
+reset role;
 delete from public.store_settings
 where tenant_id = (select id from public.tenants where slug = 'new-shop');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000001', false);
-insert into public.store_settings(tenant_id, is_accepting_orders)
-values ((select id from public.tenants where slug = 'new-shop'), true);
-reset role;
 do $$
 begin
-  if exists (
-    select 1 from public.store_settings s join public.tenants t on t.id = s.tenant_id
-    where t.slug = 'new-shop' and s.is_accepting_orders
-  ) then
-    raise exception 'pending store must not open ordering by re-inserting settings';
-  end if;
+  insert into public.store_settings(tenant_id, is_accepting_orders)
+  values ((select id from public.tenants where slug = 'new-shop'), true);
+  raise exception 'pending store must not open ordering by re-inserting settings';
+exception when others then
+  if sqlerrm <> 'tenant_not_active' then raise; end if;
+end $$;
+insert into public.store_settings(tenant_id, is_accepting_orders)
+values ((select id from public.tenants where slug = 'new-shop'), false);
+reset role;
+
+-- Only the service role may reserve invitation emails.
+do $$
+begin
+  perform public.reserve_tenant_invite_email(
+    (select id from public.tenants where slug = 'new-shop'), 'someone@example.test', null);
+  raise exception 'reservations must require the service role';
+exception when others then
+  if sqlerrm <> 'service_role_required' then raise; end if;
 end $$;
 
 -- A pending store cannot reserve invitation emails.
+select set_config('request.jwt.claim.role', 'service_role', false);
 do $$
 begin
   perform public.reserve_tenant_invite_email(
@@ -394,30 +417,22 @@ begin
   end if;
 end $$;
 
--- Approved stores may invite, at most 10 people per 24 hours.
+-- Approved stores may record invites. The daily cap applies to emails
+-- (reserve_tenant_invite_email), so recording an invite whose email was
+-- already sent is never blocked by a count.
 insert into auth.users(id, email, email_confirmed_at)
 select ('40000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'invitee' || n || '@example.test', now()
 from generate_series(1, 11) n;
 
-do $$
-declare v_tenant uuid;
-begin
-  select id into v_tenant from public.tenants where slug = 'new-shop';
-  insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
-  select v_tenant, 'invitee' || n || '@example.test', ('40000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
-         'staff', '30000000-0000-4000-8000-000000000001'
-  from generate_series(1, 10) n;
-  begin
-    insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
-    values (v_tenant, 'invitee11@example.test', '40000000-0000-4000-8000-000000000011', 'staff', '30000000-0000-4000-8000-000000000001');
-    raise exception 'eleventh invite in 24 hours must be rejected';
-  exception when others then
-    if sqlerrm <> 'tenant_invite_rate_limited' then raise; end if;
-  end;
-end $$;
+insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
+select (select id from public.tenants where slug = 'new-shop'), 'invitee' || n || '@example.test',
+       ('40000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+       'staff', '30000000-0000-4000-8000-000000000001'
+from generate_series(1, 11) n;
 
 -- Approved stores may send at most 10 invitation emails per 24 hours,
 -- reserved before Auth sends each email.
+select set_config('request.jwt.claim.role', 'service_role', false);
 do $$
 declare v_tenant uuid;
 begin
@@ -434,5 +449,7 @@ begin
     if sqlerrm <> 'tenant_invite_rate_limited' then raise; end if;
   end;
 end $$;
+
+select set_config('request.jwt.claim.role', '', false);
 
 select 'PASS: merchant self-signup tests completed.' as result;
