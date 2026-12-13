@@ -117,6 +117,14 @@ export async function POST(request: NextRequest) {
   if (actor.role !== "owner" && actor.role !== "manager") return fail("只有負責人或管理者可以邀請會員。", 403);
   if (actor.role === "manager" && body.role !== "staff") return fail("管理者只能邀請員工，不能授予管理者權限。", 403);
 
+  // Invitations send platform email, so only approved, live stores may invite.
+  const { data: tenant, error: tenantError } = await supabase.from("tenants")
+    .select("status,is_active").eq("id", body.tenantId).maybeSingle();
+  if (tenantError) return fail("無法確認店家狀態。", 503);
+  if (!tenant || tenant.status !== "active" || !tenant.is_active) {
+    return fail("店家通過平台審核後才能邀請會員。", 403);
+  }
+
   const admin = adminClient();
   if (!admin) return fail("會員管理服務尚未設定完成。", 503);
   const email = body.email.trim().toLowerCase();
@@ -152,6 +160,19 @@ export async function POST(request: NextRequest) {
 
   let newlyInvited = false;
   if (!invitedUser) {
+    // Reserve one of the store's daily invitation emails before Auth sends it.
+    // The database serializes reservations per store, so concurrent requests
+    // cannot exceed the limit.
+    const { error: reserveError } = await admin.rpc("reserve_tenant_invite_email", {
+      target_tenant_id: body.tenantId,
+      target_email: email,
+      actor_user_id: userId,
+    });
+    if (reserveError) {
+      if (reserveError.code === "54000") return fail("每間店 24 小時內最多寄出 10 封會員邀請，請明天再試。", 429);
+      if (reserveError.code === "42501") return fail("店家通過平台審核後才能邀請會員。", 403);
+      return fail("無法確認邀請次數，請稍後再試。", 503);
+    }
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { [MEMBER_INVITE_MARKER]: marker },
     });

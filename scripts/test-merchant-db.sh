@@ -21,6 +21,7 @@ psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key, email text);
 alter table auth.users add column if not exists email text;
+alter table auth.users add column if not exists email_confirmed_at timestamptz;
 create or replace function auth.uid()
 returns uuid language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -47,7 +48,9 @@ psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611100002
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261110000300_order_retention_scheduler.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000100_pilot_owner_and_membership_invites.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261111000200_pilot_owner_bootstrap_saga.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208000100_product_modifiers.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214000100_merchant_payment_status.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215000100_merchant_self_signup.sql
 
 echo "Seeding pilot catalog..."
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed/001_laozhang_pilot.sql
@@ -60,6 +63,7 @@ psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/005_public_order_
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/006_order_retention_scheduler.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/007_pilot_owner_bootstrap.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/008_merchant_payment_status.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/009_merchant_self_signup.sql
 bash scripts/test-checkout-concurrency.sh
 
 echo "PASS: isolated PostgreSQL business-settings/RLS/checkout/concurrency tests completed."

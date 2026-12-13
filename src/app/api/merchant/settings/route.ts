@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { liveMemberships } from "@/lib/merchant-tenants";
 
 export const runtime = "nodejs";
 
@@ -54,9 +55,10 @@ export async function GET(request: NextRequest) {
   const { supabase, userId, response } = await context();
   if (response) return response;
   if (!supabase || !userId) return fail("請先登入店家管理帳號。", 401);
-  const { data: memberships, error } = await supabase.from("memberships")
-    .select("tenant_id,role,tenants(id,name,slug)").eq("user_id", userId);
+  const { data: membershipRows, error } = await supabase.from("memberships")
+    .select("tenant_id,role,tenants(id,name,slug,status)").eq("user_id", userId);
   if (error) return fail("無法讀取店家權限。", 403);
+  const memberships = liveMemberships(membershipRows);
   const tenantId = request.nextUrl.searchParams.get("tenantId");
   if (!tenantId) return NextResponse.json({ memberships: memberships || [] }, { headers: { "Cache-Control": "no-store" } });
   if (!(memberships || []).some(item => item.tenant_id === tenantId)) return fail("沒有這間店的查看權限。", 403);
@@ -88,6 +90,9 @@ export async function PUT(request: NextRequest) {
     prep_time_minutes: body.prepTimeMinutes, weekly_hours: body.weeklyHours,
     closed_dates: body.closedDates, updated_at: new Date().toISOString(),
   }, { onConflict: "tenant_id" }).select().single();
-  if (error) return fail("儲存營業設定失敗，請確認 Migration 已套用。", 503);
+  if (error) {
+    if (error.message === "tenant_not_active") return fail("店家通過平台審核後才能開始接單。", 409);
+    return fail("儲存營業設定失敗，請確認 Migration 已套用。", 503);
+  }
   return NextResponse.json({ settings: data });
 }
