@@ -9,7 +9,9 @@ import webpush from "web-push";
  * payload: notifications show on lock screens.
  */
 
-const SEND_TIMEOUT_MS = 4000;
+// Kept under NOTIFY_DEADLINE_MS so a send that outlives the checkout response
+// (frozen serverless function) is not later miscounted as a device failure.
+const SEND_TIMEOUT_MS = 1500;
 const ALERT_THROTTLE_MS = 10 * 60 * 1000;
 // Endpoints that keep failing (not 404/410) are dropped after this many tries.
 export const MAX_PUSH_FAILURES = 5;
@@ -97,7 +99,7 @@ export async function sendPushToSubscriptions(supabase, subscriptions, payload, 
           timeout: SEND_TIMEOUT_MS,
           vapidDetails: vapid,
         },
-      ), SEND_TIMEOUT_MS + 500);
+      ), SEND_TIMEOUT_MS + 200);
       result.sent += 1;
       await supabase.from("push_subscriptions")
         .update({ last_success_at: new Date().toISOString(), failure_count: 0 })
