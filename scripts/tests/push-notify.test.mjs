@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getVapidConfig,
+  isAllowedPushEndpoint,
+  MAX_PUSH_FAILURES,
+  sendPushToSubscriptions,
+  settleWithin,
   notifyNewOrder,
   parseOpsAlertEmails,
   resetOpsAlertThrottle,
@@ -72,8 +76,8 @@ test("new order pushes to every store member device without customer details", a
     memberships: () => ({ data: [{ user_id: "u1" }, { user_id: "u2" }], error: null }),
     push_subscriptions: state => state.op === "select"
       ? { data: [
-          { id: "s1", endpoint: "https://push.example/1", p256dh: "k1", auth_secret: "a1", failure_count: 0 },
-          { id: "s2", endpoint: "https://push.example/2", p256dh: "k2", auth_secret: "a2", failure_count: 0 },
+          { id: "s1", endpoint: "https://fcm.googleapis.com/fcm/send/1", p256dh: "k1", auth_secret: "a1", failure_count: 0 },
+          { id: "s2", endpoint: "https://fcm.googleapis.com/fcm/send/2", p256dh: "k2", auth_secret: "a2", failure_count: 0 },
         ], error: null }
       : { data: null, error: null },
   });
@@ -116,7 +120,7 @@ test("ops alerts go to the webhook and ops devices, then throttle for 10 minutes
   try {
     const supabase = fakeSupabase({
       push_subscriptions: state => state.op === "select"
-        ? { data: [{ id: "s9", endpoint: "https://push.example/9", p256dh: "k", auth_secret: "a", failure_count: 0 }], error: null }
+        ? { data: [{ id: "s9", endpoint: "https://fcm.googleapis.com/fcm/send/9", p256dh: "k", auth_secret: "a", failure_count: 0 }], error: null }
         : { data: null, error: null },
     });
     const sender = fakeSender();
@@ -156,4 +160,44 @@ test("ntfy webhook gets plain text with an encoded title, and http webhooks are 
     globalThis.fetch = originalFetch;
     resetOpsAlertThrottle();
   }
+});
+
+test("only real browser push services are accepted as endpoints", () => {
+  assert.equal(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc"), true);
+  assert.equal(isAllowedPushEndpoint("https://web.push.apple.com/QAbc"), true);
+  assert.equal(isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/x"), true);
+  assert.equal(isAllowedPushEndpoint("https://wns2-par02p.notify.windows.com/w/?token=x"), true);
+  assert.equal(isAllowedPushEndpoint("http://fcm.googleapis.com/fcm/send/abc"), false);
+  assert.equal(isAllowedPushEndpoint("https://fcm.googleapis.com:8443/x"), false);
+  assert.equal(isAllowedPushEndpoint("https://169.254.169.254/latest"), false);
+  assert.equal(isAllowedPushEndpoint("https://fcm.googleapis.com.evil.test/x"), false);
+});
+
+test("settleWithin returns the fallback when a send hangs, and never rejects", async () => {
+  const hung = new Promise(() => {});
+  assert.deepEqual(await settleWithin(hung, 20), { skipped: "deadline" });
+  assert.deepEqual(await settleWithin(Promise.reject(new Error("x")), 20), { skipped: "deadline" });
+  assert.equal(await settleWithin(Promise.resolve(7), 20), 7);
+});
+
+test("a replay of an order already past pending sends nothing", async () => {
+  const supabase = fakeSupabase({});
+  const sender = fakeSender();
+  assert.deepEqual(await notifyNewOrder({ supabase, tenantSlug: "laozhang", order: { ...order, status: "accepted" }, env, sender }),
+    { skipped: "not_pending" });
+  assert.equal(supabase.calls.length, 0);
+});
+
+test("endpoints that keep failing or are not push services get removed", async () => {
+  const supabase = fakeSupabase({ push_subscriptions: () => ({ data: null, error: null }) });
+  const sender = fakeSender(() => ({ statusCode: 500 }));
+  const result = await sendPushToSubscriptions(supabase, [
+    { id: "a", endpoint: "https://fcm.googleapis.com/fcm/send/a", p256dh: "k", auth_secret: "s", failure_count: MAX_PUSH_FAILURES - 1 },
+    { id: "b", endpoint: "https://fcm.googleapis.com/fcm/send/b", p256dh: "k", auth_secret: "s", failure_count: 0 },
+    { id: "c", endpoint: "https://internal.example.test/hook", p256dh: "k", auth_secret: "s", failure_count: 0 },
+  ], { title: "t", body: "b", url: "/merchant/orders", tag: "x" }, env, sender);
+  assert.deepEqual(result, { sent: 0, failed: 2, removed: 2 });
+  assert.equal(sender.sent.length, 2, "non push-service endpoint must never be contacted");
+  const deleted = supabase.calls.filter(call => call.op === "delete").map(call => call.filters[0][2]).sort();
+  assert.deepEqual(deleted, ["a", "c"]);
 });

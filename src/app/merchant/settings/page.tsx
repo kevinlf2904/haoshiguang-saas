@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutMerchant } from "@/lib/merchant-sign-out";
 import "./settings.css";
 
 const days = [
@@ -95,7 +95,7 @@ export default function MerchantSettingsPage() {
   }
 
   async function signOut() {
-    await createSupabaseBrowserClient().auth.signOut();
+    await signOutMerchant();
     router.replace("/merchant/login"); router.refresh();
   }
 

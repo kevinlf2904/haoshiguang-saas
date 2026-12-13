@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getVapidConfig, parseOpsAlertEmails } from "@/lib/push-notify.mjs";
+import { getVapidConfig, isAllowedPushEndpoint, parseOpsAlertEmails } from "@/lib/push-notify.mjs";
+
+const MAX_DEVICES_PER_USER = 10;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,10 +25,8 @@ async function signedInMember() {
   return { user, response: null };
 }
 
-function validEndpoint(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 1000) return false;
-  try { return new URL(value).protocol === "https:"; } catch { return false; }
-}
+// Only real browser push services are accepted (see isAllowedPushEndpoint).
+const validEndpoint = isAllowedPushEndpoint;
 
 export async function GET() {
   const { user, response } = await signedInMember();
@@ -56,6 +56,13 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = createSupabaseAdminClient();
+  const { data: existing, error: countError } = await admin.from("push_subscriptions")
+    .select("endpoint").eq("user_id", user.id).limit(MAX_DEVICES_PER_USER + 1);
+  if (countError) return fail("無法儲存推播設定，請稍後再試。", 503);
+  const alreadyRegistered = (existing || []).some(row => row.endpoint === body.endpoint);
+  if (!alreadyRegistered && (existing || []).length >= MAX_DEVICES_PER_USER) {
+    return fail(`一個帳號最多 ${MAX_DEVICES_PER_USER} 台裝置開啟推播，請先在不用的裝置關閉。`, 409);
+  }
   // One row per device endpoint; a device that signs in as someone else moves to that user.
   const { error } = await admin.from("push_subscriptions").upsert({
     user_id: user.id,

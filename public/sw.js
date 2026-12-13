@@ -10,7 +10,8 @@ self.addEventListener("push", event => {
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/merchant/orders";
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof data.body === "string" ? data.body : "",
-    tag: typeof data.tag === "string" ? data.tag : undefined,
+    // renotify requires a non-empty tag.
+    tag: typeof data.tag === "string" && data.tag ? data.tag : "haoshiguang",
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
     renotify: true,

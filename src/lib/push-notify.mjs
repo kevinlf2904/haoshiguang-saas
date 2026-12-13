@@ -11,6 +11,39 @@ import webpush from "web-push";
 
 const SEND_TIMEOUT_MS = 4000;
 const ALERT_THROTTLE_MS = 10 * 60 * 1000;
+// Endpoints that keep failing (not 404/410) are dropped after this many tries.
+export const MAX_PUSH_FAILURES = 5;
+// Upper bound on the time checkout waits for notifications or alerts.
+export const NOTIFY_DEADLINE_MS = 2000;
+
+// Push services of the browsers merchants use. Restricting endpoints keeps the
+// server from POSTing to arbitrary hosts that a member registered.
+const PUSH_SERVICE_HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /^android\.googleapis\.com$/,
+  /^([a-z0-9-]+\.)*push\.apple\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /^([a-z0-9-]+\.)*notify\.windows\.com$/,
+  /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
+];
+
+/** True for an https URL on a known browser push service, default port. */
+export function isAllowedPushEndpoint(value) {
+  if (typeof value !== "string" || value.length > 1000) return false;
+  let url;
+  try { url = new URL(value); } catch { return false; }
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) return false;
+  return PUSH_SERVICE_HOSTS.some(pattern => pattern.test(url.hostname));
+}
+
+/** Resolves to `fallback` if `promise` has not settled within `ms`. Never rejects. */
+export function settleWithin(promise, ms, fallback = { skipped: "deadline" }) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise(resolve => { timer = setTimeout(() => resolve(fallback), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
 const lastAlertAt = new Map();
 
 /** VAPID settings from env, or null when push is not configured. */
@@ -49,6 +82,11 @@ export async function sendPushToSubscriptions(supabase, subscriptions, payload, 
 
   const body = JSON.stringify(payload);
   await Promise.allSettled(subscriptions.map(async subscription => {
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      result.removed += 1;
+      await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
+      return;
+    }
     try {
       await withTimeout(sender.sendNotification(
         { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret } },
@@ -71,9 +109,13 @@ export async function sendPushToSubscriptions(supabase, subscriptions, payload, 
         await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
       } else {
         result.failed += 1;
-        await supabase.from("push_subscriptions")
-          .update({ failure_count: Math.min(Number(subscription.failure_count || 0) + 1, 1000000) })
-          .eq("id", subscription.id);
+        const failures = Number(subscription.failure_count || 0) + 1;
+        if (failures >= MAX_PUSH_FAILURES) {
+          result.removed += 1;
+          await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
+        } else {
+          await supabase.from("push_subscriptions").update({ failure_count: failures }).eq("id", subscription.id);
+        }
       }
     }
   }));
@@ -88,6 +130,9 @@ export async function sendPushToSubscriptions(supabase, subscriptions, payload, 
 export async function notifyNewOrder({ supabase, tenantSlug, order, env = process.env, sender = webpush }) {
   try {
     if (!getVapidConfig(env) || !order?.id) return { skipped: "not_configured" };
+    // A replayed checkout returns the order's current status: anything past
+    // "pending" was already seen by the store, so it is not news.
+    if (order.status !== undefined && order.status !== "pending") return { skipped: "not_pending" };
 
     const { data: claimed, error: claimError } = await supabase.from("order_push_notifications")
       .upsert({ order_id: order.id }, { onConflict: "order_id", ignoreDuplicates: true })
@@ -127,10 +172,12 @@ async function postWebhook(url, title, message) {
   try { parsed = new URL(url); } catch { return false; }
   if (parsed.protocol !== "https:") return false;
   const isNtfy = parsed.hostname === "ntfy.sh" || parsed.hostname.endsWith(".ntfy.sh");
+  const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
   const response = await withTimeout(fetch(parsed.toString(), isNtfy
-    ? { method: "POST", headers: { Title: `=?UTF-8?B?${Buffer.from(title, "utf8").toString("base64")}?=`, Priority: "high", Tags: "warning" }, body: message }
+    ? { method: "POST", signal, headers: { Title: `=?UTF-8?B?${Buffer.from(title, "utf8").toString("base64")}?=`, Priority: "high", Tags: "warning" }, body: message }
     : {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: `${title}\n${message}`, content: `${title}\n${message}` }),
       }), SEND_TIMEOUT_MS);
@@ -151,23 +198,22 @@ export async function sendOpsAlert({ kind, title, message, supabase = null, env 
 
   const outcome = { webhook: false, push: null };
   const webhookUrl = String(env?.ALERT_WEBHOOK_URL || "").trim();
-  if (webhookUrl) {
-    try { outcome.webhook = await postWebhook(webhookUrl, title, message); }
-    catch { outcome.webhook = false; }
-  }
-
   const emails = parseOpsAlertEmails(env);
-  if (supabase && emails.length > 0 && getVapidConfig(env)) {
-    try {
-      const { data: subscriptions } = await supabase.from("push_subscriptions")
-        .select("id,endpoint,p256dh,auth_secret,failure_count").in("user_email", emails);
-      outcome.push = await sendPushToSubscriptions(supabase, subscriptions || [], {
-        title, body: message, url: "/merchant/orders", tag: `ops-${kind}`,
-      }, env, sender);
-    } catch {
-      outcome.push = null;
-    }
-  }
+  // Both channels run at the same time so one slow channel does not delay the other.
+  await Promise.all([
+    webhookUrl
+      ? postWebhook(webhookUrl, title, message).then(ok => { outcome.webhook = ok; }, () => { outcome.webhook = false; })
+      : null,
+    supabase && emails.length > 0 && getVapidConfig(env)
+      ? (async () => {
+          const { data: subscriptions } = await supabase.from("push_subscriptions")
+            .select("id,endpoint,p256dh,auth_secret,failure_count").in("user_email", emails);
+          outcome.push = await sendPushToSubscriptions(supabase, subscriptions || [], {
+            title, body: message, url: "/merchant/orders", tag: `ops-${kind}`,
+          }, env, sender);
+        })().catch(() => { outcome.push = null; })
+      : null,
+  ]);
   return outcome;
 }
 

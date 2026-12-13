@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutMerchant } from "@/lib/merchant-sign-out";
 import {
   MERCHANT_ORDERS_POLL_INTERVAL_MS,
   shouldPollDocument,
@@ -232,7 +232,7 @@ export default function MerchantOrdersPage() {
   }
 
   async function signOut() {
-    await createSupabaseBrowserClient().auth.signOut();
+    await signOutMerchant();
     router.replace("/merchant/login");
     router.refresh();
   }

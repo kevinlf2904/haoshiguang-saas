@@ -30,7 +30,7 @@ export function sendPushToSubscriptions(
 export function notifyNewOrder(input: {
   supabase: AnySupabase;
   tenantSlug: string;
-  order: { id: string; order_number: number | string; total?: number | string | null };
+  order: { id: string; order_number: number | string; total?: number | string | null; status?: string };
   env?: NodeJS.ProcessEnv;
   sender?: PushSender;
 }): Promise<PushSendResult | { skipped: string }>;
@@ -44,3 +44,7 @@ export function sendOpsAlert(input: {
   now?: number;
 }): Promise<{ throttled: true } | { webhook: boolean; push: PushSendResult | null }>;
 export function resetOpsAlertThrottle(): void;
+export const MAX_PUSH_FAILURES: number;
+export const NOTIFY_DEADLINE_MS: number;
+export function isAllowedPushEndpoint(value: unknown): value is string;
+export function settleWithin<T, F = { skipped: "deadline" }>(promise: Promise<T> | T, ms: number, fallback?: F): Promise<T | F>;

@@ -8,9 +8,9 @@
 create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  -- Copied from the signed-in session when the device subscribes; used only
-  -- to route operations alerts to addresses listed in OPS_ALERT_EMAILS.
-  user_email text check (user_email is null or length(user_email) <= 254),
+  -- Copied (lower-cased) from the signed-in session when the device subscribes;
+  -- used only to route operations alerts to addresses in OPS_ALERT_EMAILS.
+  user_email text check (user_email is null or (length(user_email) <= 254 and user_email = lower(user_email))),
   endpoint text not null unique check (endpoint ~ '^https://' and length(endpoint) <= 1000),
   p256dh text not null check (length(p256dh) between 1 and 200),
   auth_secret text not null check (length(auth_secret) between 1 and 100),
@@ -21,7 +21,7 @@ create table if not exists public.push_subscriptions (
 );
 
 create index if not exists push_subscriptions_user_idx on public.push_subscriptions(user_id);
-create index if not exists push_subscriptions_email_idx on public.push_subscriptions(lower(user_email));
+create index if not exists push_subscriptions_email_idx on public.push_subscriptions(user_email);
 
 create table if not exists public.order_push_notifications (
   order_id uuid primary key references public.orders(id) on delete cascade,

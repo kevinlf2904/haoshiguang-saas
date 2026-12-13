@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getTrustedClientIp } from "../../../lib/trusted-client-ip.mjs";
 import { normalizePhoneNumber } from "../../../lib/phone-normalization.mjs";
 import { deriveTrackingToken, hashTrackingToken, loadTrackingKeyRing } from "../../../lib/order-tracking-crypto.mjs";
-import { notifyNewOrder, sendOpsAlert } from "../../../lib/push-notify.mjs";
+import { NOTIFY_DEADLINE_MS, notifyNewOrder, sendOpsAlert, settleWithin } from "../../../lib/push-notify.mjs";
 
 export const runtime = "nodejs";
 
@@ -34,12 +34,13 @@ async function alertOrderFailure(
   storeSlug: string,
   supabase: Parameters<typeof sendOpsAlert>[0]["supabase"] = null,
 ) {
-  await sendOpsAlert({
+  // Capped so an alert can never hold the customer's response for long.
+  await settleWithin(sendOpsAlert({
     kind: `order_failure:${reason}`,
     title: "好食光｜下單失敗",
     message: `店家 ${storeSlug} 有顧客下單失敗（${reason}），請盡快檢查。`,
     supabase,
-  });
+  }), NOTIFY_DEADLINE_MS);
 }
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -186,10 +187,14 @@ export async function POST(request: NextRequest) {
   }
 
   // The order exists from here on: notify store devices while the tracking
-  // link is prepared, and wait for both so the serverless function does not
-  // freeze mid-send. notifyNewOrder never throws and skips checkout replays.
+  // link is prepared. Waiting keeps the serverless function alive mid-send,
+  // but never longer than NOTIFY_DEADLINE_MS. notifyNewOrder never throws and
+  // skips checkout replays.
   const keyRing = trackingKeyRing;
-  const notification = notifyNewOrder({ supabase, tenantSlug: body.storeSlug, order: data });
+  const notification = settleWithin(
+    notifyNewOrder({ supabase, tenantSlug: body.storeSlug, order: data }),
+    NOTIFY_DEADLINE_MS,
+  );
   const [orderResponse] = await Promise.all([
     issueTrackingLink(),
     notification,
