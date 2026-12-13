@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { liveMemberships } from "@/lib/merchant-tenants";
 
 export const runtime = "nodejs";
 
@@ -40,11 +41,12 @@ export async function GET(request: NextRequest) {
   const { supabase, userId, response } = await getContext();
   if (response || !supabase || !userId) return response ?? fail("請先登入店家管理帳號。", 401);
 
-  const { data: memberships, error: membershipError } = await supabase
+  const { data: membershipsRows, error: membershipError } = await supabase
     .from("memberships")
-    .select("tenant_id,role,tenants(id,name,slug)")
+    .select("tenant_id,role,tenants(id,name,slug,status)")
     .eq("user_id", userId);
   if (membershipError) return fail("無法讀取店家權限。", 403);
+  const memberships = liveMemberships(membershipsRows);
 
   const tenantId = request.nextUrl.searchParams.get("tenantId");
   if (!tenantId) return NextResponse.json({ memberships: memberships || [] }, { headers: { "Cache-Control": "no-store" } });
