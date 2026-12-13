@@ -9,6 +9,7 @@ import {
   shouldPollDocument,
   type MerchantOrdersScope,
 } from "@/lib/polling-policy.mjs";
+import PushSetup from "./push-setup";
 import "./orders.css";
 
 type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "cancelled";
@@ -259,6 +260,7 @@ export default function MerchantOrdersPage() {
         </button>
       </div>
     </section>
+    <PushSetup />
     {newOrderIds.length > 0 && <div className="new-order-banner" role="status">
       <strong>收到 {newOrderIds.length} 筆新訂單</strong>
       <span>請查看下方待接單項目</span>

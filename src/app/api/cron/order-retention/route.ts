@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth.mjs";
-import { runOrderRetentionCleanup } from "@/lib/order-retention.mjs";
+import { notifyOrderRetentionFailure, runOrderRetentionCleanup } from "@/lib/order-retention.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
 
   const result = await runOrderRetentionCleanup(process.env);
   if (!result.ok) {
+    await notifyOrderRetentionFailure(result, process.env);
     if (result.cleanup !== undefined) {
       return NextResponse.json({ ok: false, cleanup: result.cleanup }, {
         status: result.status,

@@ -1,4 +1,4 @@
-import { runOrderRetentionCleanup } from "../../src/lib/order-retention.mjs";
+import { notifyOrderRetentionFailure, runOrderRetentionCleanup } from "../../src/lib/order-retention.mjs";
 
 /**
  * Netlify Scheduled Function replacing Vercel Cron for daily order-retention
@@ -16,8 +16,17 @@ export default async function handler(request) {
     // Some local or manual invocations omit a JSON body.
   }
 
-  const result = await runOrderRetentionCleanup(process.env);
+  let result;
+  try {
+    result = await runOrderRetentionCleanup(process.env);
+  } catch (error) {
+    result = { ok: false, status: 500, error: "清理程序執行時發生例外" };
+    console.error("order_retention_scheduled_cleanup_threw", JSON.stringify({
+      message: String(error?.message || error).slice(0, 200),
+    }));
+  }
   if (!result.ok) {
+    await notifyOrderRetentionFailure(result, process.env);
     console.error("order_retention_scheduled_cleanup_failed", JSON.stringify({
       status: result.status,
       tenants_processed: Number(result.cleanup?.tenants_processed || 0),

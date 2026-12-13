@@ -14,3 +14,8 @@ export type OrderRetentionCleanupResult =
 export function runOrderRetentionCleanup(
   env?: NodeJS.ProcessEnv,
 ): Promise<OrderRetentionCleanupResult>;
+
+export function notifyOrderRetentionFailure(
+  result: OrderRetentionCleanupResult | { ok: false; status: number; error?: string; cleanup?: unknown },
+  env?: NodeJS.ProcessEnv,
+): Promise<unknown>;
