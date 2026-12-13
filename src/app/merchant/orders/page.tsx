@@ -11,6 +11,7 @@ import {
 } from "@/lib/polling-policy.mjs";
 import PushSetup from "./push-setup";
 import "./orders.css";
+import { StoreReviewNotice } from "../store-review-notice";
 
 type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "cancelled";
 type OrderItem = { id: string; product_name: string; unit_price: number; quantity: number; line_total: number; order_item_options?: { group_name: string; option_name: string; price_delta: number }[] };
@@ -245,6 +246,7 @@ export default function MerchantOrdersPage() {
       <Link href="/" className="merchant-orders-brand">好食光 <span>店家管理</span></Link>
       <div><Link className="refresh-button" href="/merchant/products">商品管理</Link><Link className="refresh-button" href="/merchant/modifiers">規格與加購</Link><Link className="refresh-button" href="/merchant/settings">營業設定</Link><Link className="refresh-button" href="/merchant/profile">店家資料</Link><Link className="refresh-button" href="/merchant/members">會員管理</Link><button className="signout-button" onClick={signOut}>登出</button></div>
     </header>
+    <StoreReviewNotice />
     <section className="merchant-orders-intro">
       <div><span className="merchant-orders-kicker">ORDER MANAGEMENT</span><h1>訂單管理</h1><p>即時查看顧客訂單，並更新備餐進度。</p></div>
       <div className="pending-counter"><strong>{pendingCount}</strong><span>筆待接單</span></div>
