@@ -73,7 +73,7 @@ export async function notifyOrderRetentionFailure(result, env = process.env, cre
   try {
     return await sendOpsAlert({
       kind: "order_retention_failure",
-      title: "好食光｜每日資料清理失敗",
+      title: "好在有食光｜每日資料清理失敗",
       message: `${detail}，請檢查 Netlify 函式紀錄與 Supabase 狀態。`,
       supabase,
       env,

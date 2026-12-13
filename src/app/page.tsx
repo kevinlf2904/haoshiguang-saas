@@ -26,7 +26,7 @@ async function loadPublicStores(): Promise<PublicStore[] | null> {
 export default async function HomePage() {
   const stores = await loadPublicStores();
   return <main className="shell">
-    <div className="brand">好食光 · HAOSHIGUANG</div>
+    <div className="brand">好在有食光</div>
     <section className="hero">
       <h1>讓每一餐，都剛剛好。</h1>
       <p>給台灣餐飲店家的線上點餐服務。<br/>每家店有自己的點餐網址，顧客線上點餐、到店取餐，店家在後台接單與管理菜單。</p>
@@ -46,6 +46,6 @@ export default async function HomePage() {
       <p className="muted">已加入的店家可登入後台接單、更新菜單與營業時間。</p>
       <p><Link href="/merchant/login">店家登入 →</Link></p>
     </section>
-    <footer className="home-footer"><span>好食光 · 讓每一餐，都剛剛好。</span><nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
+    <footer className="home-footer"><span>好在有食光 · 讓每一餐，都剛剛好。</span><nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
   </main>;
 }

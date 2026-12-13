@@ -125,7 +125,7 @@ export default function MerchantProductsPage() {
 
   return <main className="merchant-products-shell">
     <header className="merchant-products-header">
-      <Link href="/" className="merchant-products-brand">好食光 <span>店家管理</span></Link>
+      <Link href="/" className="merchant-products-brand">好在有食光 <span>店家管理</span></Link>
       <div><Link href="/merchant/orders">訂單管理</Link><Link href="/merchant/modifiers">規格與加購</Link><Link href="/merchant/settings">營業設定</Link><Link href="/merchant/members">會員管理</Link><button onClick={signOut}>登出</button></div>
     </header>
     <StoreReviewNotice />

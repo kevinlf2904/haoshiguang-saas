@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, LEGAL_OPERATOR_NAME, LEGAL_PAGES_DRAFT } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "服務條款｜好食光" };
+export const metadata: Metadata = { title: "服務條款｜好在有食光" };
 
 export default function TermsPage() {
   return <main className="legal">
-    <Link href="/" className="brand">好食光 · HAOSHIGUANG</Link>
+    <Link href="/" className="brand">好在有食光</Link>
     <h1>服務條款</h1>
     <p className="legal-meta">最後更新：{LEGAL_LAST_UPDATED}</p>
     {LEGAL_PAGES_DRAFT && <p className="legal-draft" role="note">本頁為草稿，內容將於正式開放前確認。</p>}
 
     <h2>一、服務說明</h2>
-    <p>好食光（以下稱「本平台」）由{LEGAL_OPERATOR_NAME}營運，提供餐飲店家線上點餐網頁與訂單管理工具。顧客透過各店家的點餐頁送出訂單後，由該店家確認、製作並提供餐點。本平台不是餐點的販售者，餐點內容、價格、份量與品質由各店家負責。</p>
+    <p>好在有食光（以下稱「本平台」）由{LEGAL_OPERATOR_NAME}營運，提供餐飲店家線上點餐網頁與訂單管理工具。顧客透過各店家的點餐頁送出訂單後，由該店家確認、製作並提供餐點。本平台不是餐點的販售者，餐點內容、價格、份量與品質由各店家負責。</p>
 
     <h2>二、顧客點餐</h2>
     <ul>

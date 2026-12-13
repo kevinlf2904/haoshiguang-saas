@@ -1,6 +1,6 @@
 # Hosted Preview 操作手冊（安全驗收版）
 
-> 目的：在**全新、可丟棄的 Hosted Supabase Preview 專案**與 Vercel Preview deployment 驗證好食光 Pilot 流程。  
+> 目的：在**全新、可丟棄的 Hosted Supabase Preview 專案**與 Vercel Preview deployment 驗證好在有食光 Pilot 流程。  
 > 本文件不是 Production 上線授權。未取得另外明確授權前，不得部署 Production、修改正式 Supabase、邀請真實店家或接收真實訂單。
 
 ## 0. 驗收原則

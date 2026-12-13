@@ -77,7 +77,7 @@ export default function AdminApplicationsPage() {
 
   return <main className="admin-apps-shell">
     <header className="admin-apps-header">
-      <div><Link href="/" className="admin-apps-brand">好食光</Link><span>平台管理 · 店家申請</span></div>
+      <div><Link href="/" className="admin-apps-brand">好在有食光</Link><span>平台管理 · 店家申請</span></div>
       <Link href="/merchant/orders">回到店家後台</Link>
     </header>
     <nav className="admin-apps-tabs">
