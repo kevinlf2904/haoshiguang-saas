@@ -145,7 +145,7 @@ export default function PushSetup() {
   const hint: Record<PushState, string> = {
     loading: "正在檢查手機推播…",
     unsupported: "這個瀏覽器不支援推播通知，請改用手機的 Chrome 或電腦的 Chrome／Edge。",
-    "ios-needs-home-screen": "iPhone 要先用 Safari 開啟本頁，按「分享」→「加入主畫面」，再從主畫面的「好在有食光店家」開啟，才能開啟推播。",
+    "ios-needs-home-screen": "iPhone 要先用 Safari 開啟本頁，按「分享」→「加入主畫面」，再從主畫面的「好在有食光」開啟，才能開啟推播。",
     "not-configured": "手機推播還沒在伺服器設定，暫時只能用本頁的提示音。",
     denied: "這個瀏覽器已封鎖本網站的通知，請到瀏覽器或手機設定裡允許通知後再重新整理。",
     off: "開啟後，就算沒開著本頁或手機鎖定，也會收到新訂單通知。",

@@ -5,7 +5,7 @@ import type { Metadata, Viewport } from "next";
 export const metadata: Metadata = {
   title: "好在有食光｜店家後台",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "好在有食光店家", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "好在有食光", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
