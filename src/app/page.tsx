@@ -26,7 +26,7 @@ async function loadPublicStores(): Promise<PublicStore[] | null> {
 export default async function HomePage() {
   const stores = await loadPublicStores();
   return <main className="shell">
-    <div className="brand">好在有食光</div>
+    <div className="brand"><span className="brand-zh">好在有食光</span> <span className="brand-en">· HAOZAIYOU SHIGUANG</span></div>
     <section className="hero">
       <h1>讓每一餐，都剛剛好。</h1>
       <p>給台灣餐飲店家的線上點餐服務。<br/>每家店有自己的點餐網址，顧客線上點餐、到店取餐，店家在後台接單與管理菜單。</p>

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "服務條款｜好在有食光" };
 
 export default function TermsPage() {
   return <main className="legal">
-    <Link href="/" className="brand">好在有食光</Link>
+    <Link href="/" className="brand"><span className="brand-zh">好在有食光</span> <span className="brand-en">· HAOZAIYOU SHIGUANG</span></Link>
     <h1>服務條款</h1>
     <p className="legal-meta">最後更新：{LEGAL_LAST_UPDATED}</p>
     {LEGAL_PAGES_DRAFT && <p className="legal-draft" role="note">本頁為草稿，內容將於正式開放前確認。</p>}
