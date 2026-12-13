@@ -36,7 +36,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
     script.async = true;
     script.defer = true;
     script.onload = () => window.turnstile ? resolve(window.turnstile) : reject(new Error("turnstile_unavailable"));
-    script.onerror = () => reject(new Error("turnstile_load_failed"));
+    script.onerror = () => { script.remove(); reject(new Error("turnstile_load_failed")); };
     document.head.appendChild(script);
   }).catch(error => {
     scriptPromise = null; // allow a retry on the next mount
@@ -97,7 +97,7 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
           return true;
         },
       });
-    }).catch(() => { if (!cancelled) setProblem("驗證元件載入失敗，請檢查網路後重新整理頁面。"); });
+    }).catch(() => { if (!cancelled) setProblem("驗證元件載入失敗，請檢查網路後按「重新驗證」或重新整理頁面。"); });
     return () => {
       cancelled = true;
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);

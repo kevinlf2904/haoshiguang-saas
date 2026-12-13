@@ -5,6 +5,7 @@
 // While NEXT_PUBLIC_TURNSTILE_SITE_KEY is unset the forms behave exactly as
 // before (no widget, no token), so this can ship before the keys exist.
 
+// Keep in sync with TURNSTILE_SITE_KEY_PATTERN in next.config.ts.
 const SITE_KEY_PATTERN = /^[0-9A-Za-z_-]{8,100}$/;
 
 /** Returns the Turnstile site key, or "" when CAPTCHA is not configured. */
