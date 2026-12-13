@@ -51,6 +51,7 @@ psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202611110002
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208000100_product_modifiers.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214000100_merchant_payment_status.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215000100_merchant_self_signup.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216000100_store_intro_fields.sql
 
 echo "Seeding pilot catalog..."
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/seed/001_laozhang_pilot.sql
@@ -64,6 +65,7 @@ psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/006_order_retenti
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/007_pilot_owner_bootstrap.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/008_merchant_payment_status.sql
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/009_merchant_self_signup.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/010_store_intro_fields.sql
 bash scripts/test-checkout-concurrency.sh
 
 echo "PASS: isolated PostgreSQL business-settings/RLS/checkout/concurrency tests completed."

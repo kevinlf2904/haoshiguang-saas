@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { shouldPollDocument, STOREFRONT_POLL_INTERVAL_MS } from "@/lib/polling-policy.mjs";
+import { LEGAL_PAGES_DRAFT } from "@/lib/legal";
 import "./storefront.css";
 
 type ModifierOption = { id: string; name: string; price_delta: number; sort_order: number };
@@ -13,7 +14,7 @@ type ModifierGroup = {
 };
 type MenuItem = { id: string; category_id: string; name: string; description: string; price: number; is_available: boolean; sort_order: number; modifierGroups: ModifierGroup[] };
 type StoreCategory = { id: string; name: string; sort_order: number; is_active: boolean };
-type StoreTenant = { id: string; name: string; slug: string; phone: string | null; address: string | null };
+type StoreTenant = { id: string; name: string; slug: string; phone: string | null; address: string | null; area_label?: string | null; tagline?: string | null };
 type CartSelection = { groupId: string; optionIds: string[] };
 type CartLine = { key: string; item: MenuItem; quantity: number; selections: CartSelection[]; unitPrice: number; invalid?: boolean };
 type StoreSettings = { is_accepting_orders: boolean; prep_time_minutes: number; weekly_hours: Record<string, { open: string; close: string }[]>; closed_dates: string[] };
@@ -242,7 +243,7 @@ export default function StorefrontPage() {
 
   return <main className="order-shell">
     <header className="store-header"><Link className="store-brand" href="/">好食光</Link><span className="store-header-note">線上點餐 · PICK UP SOMETHING GOOD</span><button className="cart-mobile" onClick={() => setShowCart(!showCart)} aria-label="開啟購物車">購物車 <b>{count}</b></button></header>
-    <section className="store-hero"><div className="store-hero-copy"><span className="eyebrow">LOCAL FAVORITE · SINYI DISTRICT</span><h1>{tenant?.name || "好食光店家"}</h1><p>一碗熱騰騰的好味道，今天也替你好好準備。</p><div className="store-meta"><span>⌖ {tenant?.address || "店家地址尚未設定"}</span>{tenant?.phone && <a href={"tel:" + tenant.phone}>☎ {tenant.phone}</a>}</div><div className={"store-order-status " + (settingsLoading ? "loading" : isOpenNow ? "open" : "closed")} role="status">{settingsLoading ? "正在確認營業狀態…" : settingsError ? "營業資訊暫時無法讀取" : isOpenNow ? "線上接單中 · 預計備餐 " + (storeSettings?.prep_time_minutes ?? 20) + " 分鐘" : "目前暫停線上接單"}</div></div><div className="hero-stamp"><span>好食光</span><b>GOOD<br/>FOOD<br/>GOOD DAY</b></div></section>
+    <section className="store-hero"><div className="store-hero-copy"><span className="eyebrow">{tenant?.area_label?.trim() || "線上點餐 · 到店取餐"}</span><h1>{tenant?.name || "好食光店家"}</h1><p>{tenant?.tagline?.trim() || "線上選好餐點，送出後到店取餐、現場付款。"}</p><div className="store-meta"><span>⌖ {tenant?.address || "店家地址尚未設定"}</span>{tenant?.phone && <a href={"tel:" + tenant.phone}>☎ {tenant.phone}</a>}</div><div className={"store-order-status " + (settingsLoading ? "loading" : isOpenNow ? "open" : "closed")} role="status">{settingsLoading ? "正在確認營業狀態…" : settingsError ? "營業資訊暫時無法讀取" : isOpenNow ? "線上接單中 · 預計備餐 " + (storeSettings?.prep_time_minutes ?? 20) + " 分鐘" : "目前暫停線上接單"}</div></div><div className="hero-stamp"><span>好食光</span><b>GOOD<br/>FOOD<br/>GOOD DAY</b></div></section>
     <div className="store-layout">
       <section className="menu-section"><div className="section-heading"><div><span className="eyebrow">OUR MENU</span><h2>今天想吃點什麼？</h2></div><span className="menu-count">{menuItems.length} 道好味道</span></div>
         <nav className="category-tabs" aria-label="菜單分類">{categories.map(category=><button key={category.id} className={activeCategory===category.id?"active":""} onClick={()=>setActiveCategory(category.id)}>{category.name}</button>)}</nav>
@@ -257,13 +258,13 @@ export default function StorefrontPage() {
           <label className="field-label">備註（選填）<textarea value={note} onChange={e=>{invalidateCheckoutAttempt();setNote(e.target.value);}} placeholder="例如：不要香菜、餐具不用..." rows={2}/></label>
         </div>
         <div className="cart-total"><span>商品小計</span><strong>{money(subtotal)}</strong></div>
-        {confirmedOrder?<div className="checkout-result" role="status"><strong>訂單已建立</strong><b>訂單編號 #{confirmedOrder.order_number}</b><span>應付金額 {money(confirmedOrder.total)}</span><small>目前僅支援現場付款。請使用下方專屬連結查看訂單進度。</small><Link className="track-order-link" href={"/order/"+confirmedOrder.tracking_token}>查看訂單進度 →</Link><button onClick={()=>setConfirmedOrder(null)}>繼續點餐</button></div>:<><button className="checkout-button" onClick={submitOrder} disabled={submitting||settingsLoading||settingsError||!isOpenNow||cart.length===0||cart.some(line=>line.invalid)}>{submitting?"正在送出…":"送出訂單"} <span>→</span></button>{checkoutError&&<p className="checkout-error" role="alert">{checkoutError}</p>}<p className="checkout-hint">{settingsLoading?"正在確認店家營業狀態…":settingsError?"暫時無法確認營業資訊，請稍後重試。":!isOpenNow?"店家目前未開放線上接單，您可以先瀏覽菜單。":"預計備餐時間約 "+(storeSettings?.prep_time_minutes??20)+" 分鐘。送出後會建立待確認訂單；目前僅支援現場付款。"}</p></>}
+        {confirmedOrder?<div className="checkout-result" role="status"><strong>訂單已建立</strong><b>訂單編號 #{confirmedOrder.order_number}</b><span>應付金額 {money(confirmedOrder.total)}</span><small>目前僅支援現場付款。請使用下方專屬連結查看訂單進度。</small><Link className="track-order-link" href={"/order/"+confirmedOrder.tracking_token}>查看訂單進度 →</Link><button onClick={()=>setConfirmedOrder(null)}>繼續點餐</button></div>:<><button className="checkout-button" onClick={submitOrder} disabled={submitting||settingsLoading||settingsError||!isOpenNow||cart.length===0||cart.some(line=>line.invalid)}>{submitting?"正在送出…":"送出訂單"} <span>→</span></button>{checkoutError&&<p className="checkout-error" role="alert">{checkoutError}</p>}{!LEGAL_PAGES_DRAFT&&<p className="checkout-consent">送出訂單即表示您同意<Link href="/terms">服務條款</Link>，並已閱讀<Link href="/privacy">隱私權政策</Link>。</p>}<p className="checkout-hint">{settingsLoading?"正在確認店家營業狀態…":settingsError?"暫時無法確認營業資訊，請稍後重試。":!isOpenNow?"店家目前未開放線上接單，您可以先瀏覽菜單。":"預計備餐時間約 "+(storeSettings?.prep_time_minutes??20)+" 分鐘。送出後會建立待確認訂單；目前僅支援現場付款。"}</p></>}
       </aside>
     </div>
     {selectedProduct&&<div className="modifier-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedProduct(null);}}><section className="modifier-modal" role="dialog" aria-modal="true" aria-labelledby="modifier-modal-title"><header><div><span className="eyebrow">CUSTOMIZE YOUR ORDER</span><h2 id="modifier-modal-title">{selectedProduct.name}</h2><p>基本價格 {money(selectedProduct.price)}</p></div><button type="button" aria-label="關閉規格選擇" onClick={()=>setSelectedProduct(null)}>×</button></header>
       <div className="modifier-modal-groups">{selectedProduct.modifierGroups.map(group=>{const chosen=selectedOptions[group.id]||[];return <fieldset key={group.id}><legend>{group.name}<small>{group.is_required?"必選":"選填"} · {group.selection_type==="single"?"單選":"最多 "+group.max_selections+" 項"}</small></legend>{group.selection_type==="single"&&!group.is_required&&<label><input type="radio" name={"modifier-"+group.id} checked={chosen.length===0} onChange={()=>setSelectedOptions(current=>({...current,[group.id]:[]}))}/><span>不選擇</span><strong>不加價</strong></label>}{group.options.map(option=><label key={option.id}><input type={group.selection_type==="single"?"radio":"checkbox"} name={"modifier-"+group.id} checked={chosen.includes(option.id)} onChange={()=>toggleOption(group,option.id)}/><span>{option.name}</span><strong>{deltaMoney(option.price_delta)}</strong></label>)}</fieldset>;})}</div>
       <footer><div><span>單份金額</span><strong>{modalPrice===null?"—":money(modalPrice)}</strong></div><button disabled={!modalValid||!isOpenNow} onClick={()=>{addConfigured(selectedProduct,modalSelections);setSelectedProduct(null);setShowCart(true);}}>加入購物車</button></footer>
     </section></div>}
-    <footer className="store-footer"><strong>好食光</strong><span>讓每一餐，都剛剛好。</span><small>線上點餐，到店現場付款。</small></footer>
+    <footer className="store-footer"><strong>好食光</strong><span>讓每一餐，都剛剛好。</span><small>線上點餐，到店現場付款。</small><nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
   </main>;
 }

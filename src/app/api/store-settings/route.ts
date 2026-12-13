@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isMissingColumnError, TENANT_INTRO_DEFAULTS } from "@/lib/tenant-intro-columns";
+import { compareModifierAssignments } from "@/lib/storefront-display.mjs";
 
 export const runtime = "nodejs";
 
@@ -14,8 +16,21 @@ export async function GET(request: NextRequest) {
   const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
   // All public storefront data is read through anon access and tenant-scoped RLS.
-  const { data: tenant, error: tenantError } = await supabase.from("tenants")
-    .select("id,name,slug,phone,address,is_active").eq("slug", slug).maybeSingle();
+  type PublicTenant = {
+    id: string; name: string; slug: string; phone: string | null; address: string | null; is_active: boolean;
+    area_label: string | null; tagline: string | null;
+  };
+  const withIntro = await supabase.from("tenants")
+    .select("id,name,slug,phone,address,is_active,area_label,tagline").eq("slug", slug).maybeSingle();
+  let tenant: PublicTenant | null = withIntro.data;
+  let tenantError = withIntro.error;
+  if (tenantError && isMissingColumnError(tenantError)) {
+    // Code can deploy before the intro-columns migration; keep the storefront up.
+    const legacy = await supabase.from("tenants")
+      .select("id,name,slug,phone,address,is_active").eq("slug", slug).maybeSingle();
+    tenant = legacy.data ? { ...TENANT_INTRO_DEFAULTS, ...legacy.data } : null;
+    tenantError = legacy.error;
+  }
   if (tenantError || !tenant || !tenant.is_active) {
     return NextResponse.json({ error: "找不到這間店。" }, { status: 404 });
   }
@@ -66,8 +81,11 @@ export async function GET(request: NextRequest) {
     }
     const groupRows = groups || [];
     const optionRows = options || [];
-    for (const assignment of assignments || []) {
-      const group = groupRows.find(row => row.id === assignment.group_id);
+    const groupById = new Map(groupRows.map(group => [group.id, group]));
+    const orderedAssignments = [...(assignments || [])]
+      .sort((a, b) => compareModifierAssignments(a, b, groupById));
+    for (const assignment of orderedAssignments) {
+      const group = groupById.get(assignment.group_id);
       if (!group) continue;
       const optionsForGroup = optionRows.filter(option => option.group_id === group.id);
       const target = modifierGroupsByProduct[assignment.product_id] || [];
@@ -77,7 +95,11 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
-    tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, phone: tenant.phone, address: tenant.address },
+    tenant: {
+      id: tenant.id, name: tenant.name, slug: tenant.slug, phone: tenant.phone, address: tenant.address,
+      area_label: tenant.area_label ?? null,
+      tagline: tenant.tagline ?? null,
+    },
     settings: settings || { is_accepting_orders: true, prep_time_minutes: 20, weekly_hours: {}, closed_dates: [] },
     categories: categories || [],
     products,
