@@ -63,35 +63,41 @@ test("店家負責人可更新店名、電話與地址，顧客點餐頁同步�
 
 test("店家可設定所在地區與店家介紹，點餐頁改顯示各店自己的介紹", async ({ page }) => {
   const { data: tenant, error } = await admin.from("tenants")
-    .select("id,area_label,tagline").eq("slug", "laozhang").single();
+    .select("id,name,area_label,tagline").eq("slug", "laozhang").single();
   expect(error).toBeNull();
 
-  // Without intro copy the storefront shows neutral text, never another store's district.
-  await admin.from("tenants").update({ area_label: null, tagline: null }).eq("id", tenant!.id);
-  await page.goto("/store/laozhang");
-  await expect(page.locator(".store-hero-copy .eyebrow")).toHaveText("線上點餐 · 到店取餐");
-  await expect(page.getByText("SINYI DISTRICT")).toHaveCount(0);
-  await expect(page.locator(".store-footer").getByRole("link", { name: "服務條款" })).toHaveAttribute("href", "/terms");
-  await expect(page.locator(".store-footer").getByRole("link", { name: "隱私權政策" })).toHaveAttribute("href", "/privacy");
+  try {
+    // Without intro copy the storefront shows neutral text, never another store's district.
+    await admin.from("tenants").update({ area_label: null, tagline: null }).eq("id", tenant!.id);
+    await page.goto("/store/laozhang");
+    // The hero is filled in client-side: wait for the store's own name before checking the defaults.
+    await expect(page.locator(".store-hero-copy h1")).toHaveText(tenant!.name);
+    await expect(page.locator(".store-hero-copy .eyebrow")).toHaveText("線上點餐 · 到店取餐");
+    await expect(page.getByText("SINYI DISTRICT")).toHaveCount(0);
+    await expect(page.locator(".store-footer").getByRole("link", { name: "服務條款" })).toHaveAttribute("href", "/terms");
+    await expect(page.locator(".store-footer").getByRole("link", { name: "隱私權政策" })).toHaveAttribute("href", "/privacy");
 
-  await page.goto("/merchant/login");
-  await page.getByLabel("電子郵件").fill(email);
-  await page.getByLabel("密碼").fill(password);
-  await page.getByRole("button", { name: "登入管理後台" }).click();
-  await expect(page).toHaveURL(/\/merchant\/orders$/);
+    await page.goto("/merchant/login");
+    await page.getByLabel("電子郵件").fill(email);
+    await page.getByLabel("密碼").fill(password);
+    await page.getByRole("button", { name: "登入管理後台" }).click();
+    await expect(page).toHaveURL(/\/merchant\/orders$/);
 
-  await page.goto("/merchant/profile");
-  await page.getByLabel("所在地區（選填）").fill("文山區・萬芳");
-  await page.getByLabel("店家介紹（選填）").fill("一碗熱湯麵，暖暖你的胃。");
-  await page.getByRole("button", { name: "儲存店家資料" }).click();
-  await expect(page.getByRole("status")).toContainText("店家資料已儲存");
+    await page.goto("/merchant/profile");
+    await expect(page.getByLabel("所在地區（選填）")).toBeEnabled();
+    await page.getByLabel("所在地區（選填）").fill("文山區・萬芳");
+    await page.getByLabel("店家介紹（選填）").fill("一碗熱湯麵，暖暖你的胃。");
+    await page.getByRole("button", { name: "儲存店家資料" }).click();
+    await expect(page.getByRole("status")).toContainText("店家資料已儲存");
 
-  await page.goto("/store/laozhang");
-  await expect(page.locator(".store-hero-copy .eyebrow")).toHaveText("文山區・萬芳");
-  await expect(page.locator(".store-hero-copy p").first()).toHaveText("一碗熱湯麵，暖暖你的胃。");
-
-  // Restore the isolated fixture.
-  await admin.from("tenants").update({ area_label: tenant!.area_label, tagline: tenant!.tagline }).eq("id", tenant!.id);
+    await page.goto("/store/laozhang");
+    await expect(page.locator(".store-hero-copy h1")).toHaveText(tenant!.name);
+    await expect(page.locator(".store-hero-copy .eyebrow")).toHaveText("文山區・萬芳");
+    await expect(page.locator(".store-hero-copy p").first()).toHaveText("一碗熱湯麵，暖暖你的胃。");
+  } finally {
+    // Restore the isolated fixture even when an assertion fails.
+    await admin.from("tenants").update({ area_label: tenant!.area_label, tagline: tenant!.tagline }).eq("id", tenant!.id);
+  }
 });
 
 test("服務條款與隱私權政策頁可開啟", async ({ page }) => {

@@ -20,6 +20,7 @@ export default function MerchantProfilePage() {
   const tenantIdRef = useRef("");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [canManage, setCanManage] = useState(false);
+  const [introAvailable, setIntroAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -39,11 +40,12 @@ export default function MerchantProfilePage() {
       tenantIdRef.current = selected;
       setTenantId(selected);
       const response = await fetch("/api/merchant/profile?tenantId=" + encodeURIComponent(selected), { cache: "no-store" });
-      const result = await response.json() as { profile?: Profile; canManage?: boolean; error?: string };
+      const result = await response.json() as { profile?: Profile; canManage?: boolean; introAvailable?: boolean; error?: string };
       if (response.status === 401) { router.replace("/merchant/login"); return; }
       if (!response.ok || !result.profile) throw new Error(result.error || "無法讀取店家資料。");
       setProfile(result.profile);
       setCanManage(Boolean(result.canManage));
+      setIntroAvailable(result.introAvailable !== false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "讀取店家資料失敗。");
     } finally {
@@ -65,8 +67,8 @@ export default function MerchantProfilePage() {
           name: profile.name,
           phone: profile.phone || "",
           address: profile.address || "",
-          areaLabel: profile.area_label || "",
-          tagline: profile.tagline || "",
+          // Intro fields are only sent once the database has them.
+          ...(introAvailable ? { areaLabel: profile.area_label || "", tagline: profile.tagline || "" } : {}),
         }),
       });
       const result = await response.json() as { profile?: Profile; error?: string };
@@ -128,15 +130,16 @@ export default function MerchantProfilePage() {
           <small>顯示於店家點餐頁，最多 200 個字。</small>
         </label>
         <label>所在地區（選填）
-          <input value={profile.area_label || ""} maxLength={30} disabled={!canManage} placeholder="例如：文山區・萬芳"
+          <input value={profile.area_label || ""} maxLength={30} disabled={!canManage || !introAvailable} placeholder="例如：文山區・萬芳"
             onChange={event => setProfile(current => current ? { ...current, area_label: event.target.value } : current)} />
-          <small>顯示在點餐頁店名上方的小標，最多 30 個字；留空則不顯示。</small>
+          <small>顯示在點餐頁店名上方的小標，最多 30 個字；留空則顯示通用文字。</small>
         </label>
         <label>店家介紹（選填）
-          <textarea value={profile.tagline || ""} maxLength={120} rows={2} disabled={!canManage} placeholder="例如：一碗熱騰騰的好味道，今天也替你好好準備。"
+          <textarea value={profile.tagline || ""} maxLength={120} rows={2} disabled={!canManage || !introAvailable} placeholder="例如：一碗熱騰騰的好味道，今天也替你好好準備。"
             onChange={event => setProfile(current => current ? { ...current, tagline: event.target.value } : current)} />
           <small>顯示在點餐頁店名下方的一句話介紹，最多 120 個字；留空則顯示通用文字。</small>
         </label>
+        {!introAvailable && <p className="profile-readonly">所在地區與店家介紹要等系統資料庫更新後才能填寫，其他欄位可以照常儲存。</p>}
         {canManage ? <button className="save-profile" disabled={saving || !profile.name.trim()} onClick={() => void save()}>
           {saving ? "儲存中…" : "儲存店家資料"}
         </button> : <p className="profile-readonly">目前帳號只有查看權限；請由店家負責人或管理者修改資料。</p>}

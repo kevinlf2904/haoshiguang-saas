@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 
-// Rendered per request so newly opened stores appear without a redeploy.
-export const dynamic = "force-dynamic";
+// Regenerated at most once a minute, so newly opened stores appear without a
+// redeploy and the homepage does not query the database on every visit.
+export const revalidate = 60;
 
 type PublicStore = { slug: string; name: string; address: string | null };
 

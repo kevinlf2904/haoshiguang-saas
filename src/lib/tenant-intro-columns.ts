@@ -14,8 +14,12 @@ type MaybeError = { code?: string | null; message?: string | null } | null | und
  */
 export function isMissingColumnError(error: MaybeError) {
   if (!error) return false;
-  if (error.code === "42703" || error.code === "PGRST204" || error.code === "42501") return true;
-  return /column .* does not exist|could not find the .* column|permission denied for (table|column)/i.test(error.message || "");
+  const unavailable = error.code === "42703" || error.code === "PGRST204" || error.code === "42501" ||
+    /column .* does not exist|could not find the .* column|permission denied for (table|column)/i.test(error.message || "");
+  // Logged so a missing migration or a lost column grant shows up in the host's
+  // function logs instead of silently hiding the intro copy.
+  if (unavailable) console.warn("tenant_intro_columns_unavailable", JSON.stringify({ code: error.code || null }));
+  return unavailable;
 }
 
 export const TENANT_INTRO_DEFAULTS = { area_label: null, tagline: null } as const;

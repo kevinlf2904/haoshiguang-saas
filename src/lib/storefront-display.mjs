@@ -5,7 +5,8 @@
 
 /**
  * Order the modifier groups attached to one product.
- * Explicit per-product assignment order wins; on ties, required groups (e.g. 主食)
+ * A per-product assignment sort_order wins when one is set (the back office does
+ * not set it today, so in practice all are 0); on ties, required groups (e.g. 主食)
  * come before optional add-ons (e.g. 加購), then the group's own sort order, then name.
  * Rows imported with every sort_order = 0 would otherwise come back in arbitrary order.
  */
