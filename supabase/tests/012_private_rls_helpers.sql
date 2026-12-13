@@ -44,6 +44,24 @@ begin
     raise exception 'API roles must not use or create objects in schema private';
   end if;
 
+  -- Every function in private, including future ones, must deny PUBLIC and pin
+  -- search_path when it is SECURITY DEFINER.
+  for sig in
+    select p.oid::regprocedure::text from pg_proc p
+    where p.pronamespace = 'private'::regnamespace
+  loop
+    if has_function_privilege('public', sig, 'EXECUTE') then
+      raise exception 'PUBLIC must not have EXECUTE on % (revoke it explicitly)', sig;
+    end if;
+  end loop;
+  if exists (
+    select 1 from pg_proc p
+    where p.pronamespace = 'private'::regnamespace and p.prosecdef
+      and not ('search_path=""' = any(coalesce(p.proconfig, '{}')))
+  ) then
+    raise exception 'SECURITY DEFINER functions in private must set search_path to empty';
+  end if;
+
   select count(*) into policy_count
   from pg_policies
   where schemaname = 'public'
