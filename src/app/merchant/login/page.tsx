@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { merchantLandingPath } from "@/lib/merchant-landing";
 import "./login.css";
 
 export default function MerchantLoginPage() {
@@ -27,9 +28,8 @@ export default function MerchantLoginPage() {
       const supabase = createSupabaseBrowserClient();
       const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (authError) throw authError;
-      // New owners without a store yet go to store setup instead of an empty order page.
-      const { data: memberships } = await supabase.from("memberships").select("tenant_id").limit(1);
-      router.replace(memberships && memberships.length > 0 ? "/merchant/orders" : "/merchant/onboarding");
+      // New owners without a live store go to store setup instead of an empty order page.
+      router.replace(await merchantLandingPath(supabase));
       router.refresh();
     } catch {
       setError("登入失敗，請確認帳號、密碼及 Supabase Auth 設定。");

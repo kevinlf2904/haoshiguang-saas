@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import "./applications.css";
 
@@ -26,20 +26,25 @@ export default function AdminApplicationsPage() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const loadRequest = useRef(0);
 
   const load = useCallback(async (nextStatus: string) => {
+    // Switching tabs quickly must not let an older list overwrite the newer one.
+    const requestId = ++loadRequest.current;
     setLoading(true); setError("");
     try {
       const response = await fetch("/api/admin/applications?status=" + nextStatus, { cache: "no-store" });
       if (response.status === 401) { router.replace("/merchant/login"); return; }
       const result = await response.json() as { applications?: Application[]; error?: string };
+      if (requestId !== loadRequest.current) return;
       if (!response.ok) throw new Error(result.error || "讀取失敗。");
       setItems(result.applications || []);
     } catch (cause) {
+      if (requestId !== loadRequest.current) return;
       setItems([]);
       setError(cause instanceof Error ? cause.message : "讀取失敗。");
     } finally {
-      setLoading(false);
+      if (requestId === loadRequest.current) setLoading(false);
     }
   }, [router]);
 

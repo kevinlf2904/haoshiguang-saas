@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import "../login/login.css";
 
 export default function MerchantSignupPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -21,12 +23,18 @@ export default function MerchantSignupPage() {
     setBusy(true);
     try {
       const supabase = createSupabaseBrowserClient();
-      const { error: authError } = await supabase.auth.signUp({
+      const { data, error: authError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: { emailRedirectTo: window.location.origin + "/auth/confirm?next=/merchant/onboarding" },
       });
       if (authError) throw authError;
+      // When email confirmation is off (local development) Supabase signs the
+      // user in straight away and sends no email, so go to store setup.
+      if (data.session) {
+        router.replace("/merchant/onboarding");
+        return;
+      }
       // Same message whether or not the email already has an account, so the form
       // cannot be used to find out who is registered.
       setSent(true);

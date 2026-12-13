@@ -6,6 +6,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const runtime = "nodejs";
 
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_INVITES_PER_DAY = 10;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -117,6 +119,14 @@ export async function POST(request: NextRequest) {
   if (actor.role !== "owner" && actor.role !== "manager") return fail("只有負責人或管理者可以邀請會員。", 403);
   if (actor.role === "manager" && body.role !== "staff") return fail("管理者只能邀請員工，不能授予管理者權限。", 403);
 
+  // Invitations send platform email, so only approved, live stores may invite.
+  const { data: tenant, error: tenantError } = await supabase.from("tenants")
+    .select("status,is_active").eq("id", body.tenantId).maybeSingle();
+  if (tenantError) return fail("無法確認店家狀態。", 503);
+  if (!tenant || tenant.status !== "active" || !tenant.is_active) {
+    return fail("店家通過平台審核後才能邀請會員。", 403);
+  }
+
   const admin = adminClient();
   if (!admin) return fail("會員管理服務尚未設定完成。", 503);
   const email = body.email.trim().toLowerCase();
@@ -152,6 +162,13 @@ export async function POST(request: NextRequest) {
 
   let newlyInvited = false;
   if (!invitedUser) {
+    // Same limit as the database trigger, checked before Auth sends an email.
+    const { count: recentInvites, error: countError } = await admin.from("tenant_membership_invites")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", body.tenantId)
+      .gt("created_at", new Date(Date.now() - DAY_MS).toISOString());
+    if (countError) return fail("無法確認邀請次數，請稍後再試。", 503);
+    if ((recentInvites ?? 0) >= MAX_INVITES_PER_DAY) return fail("每間店 24 小時內最多邀請 10 位會員，請明天再試。", 429);
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { [MEMBER_INVITE_MARKER]: marker },
     });

@@ -138,7 +138,7 @@ begin
   if length(v_name) not between 1 and 60 then
     raise exception 'invalid_store_name' using errcode = '22023';
   end if;
-  if v_phone !~ '^[0-9+()# -]{6,20}$' then
+  if v_phone !~ '^[0-9+()# -]{6,20}$' or length(regexp_replace(v_phone, '[^0-9]', '', 'g')) < 6 then
     raise exception 'invalid_store_phone' using errcode = '22023';
   end if;
   if length(v_address) not between 4 and 200 then
@@ -315,7 +315,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select t.id, t.name, t.slug, t.status, t.submitted_at, t.reviewed_at, t.review_note, m.role
+  select t.id, t.name, t.slug, t.status, t.submitted_at, t.reviewed_at,
+         case when m.role = 'owner' then t.review_note end, m.role
   from public.memberships m
   join public.tenants t on t.id = m.tenant_id
   where m.user_id = (select auth.uid())
@@ -333,3 +334,79 @@ grant select (id, name, slug, phone, address, currency, is_active, created_at)
   on public.tenants to anon;
 grant select (id, name, slug, phone, address, currency, is_active, created_at, status, submitted_at)
   on public.tenants to authenticated;
+
+-- Only stores that are waiting for review or live keep their management rights.
+-- Rejected or suspended stores stay readable to their members through
+-- is_tenant_member, but owners and managers can no longer change them.
+create or replace function public.has_tenant_role(target_tenant uuid, allowed public.member_role[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.memberships m
+    join public.tenants t on t.id = m.tenant_id
+    where m.tenant_id = target_tenant
+      and m.user_id = (select auth.uid())
+      and m.role = any(allowed)
+      and t.status in ('pending_review', 'active')
+  )
+$$;
+
+-- Staff invitations send platform email, so only approved, live stores may
+-- invite, and each store may invite at most 10 people per 24 hours.
+create or replace function public.enforce_tenant_member_invite_policy()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from public.tenants t
+    where t.id = new.tenant_id and t.status = 'active' and t.is_active
+  ) then
+    raise exception 'tenant_not_active' using errcode = '42501';
+  end if;
+  if (
+    select count(*) from public.tenant_membership_invites i
+    where i.tenant_id = new.tenant_id and i.created_at > now() - interval '24 hours'
+  ) >= 10 then
+    raise exception 'tenant_invite_rate_limited' using errcode = '54000';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.enforce_tenant_member_invite_policy() from public, anon, authenticated;
+
+create trigger tenant_membership_invites_policy
+  before insert on public.tenant_membership_invites
+  for each row execute function public.enforce_tenant_member_invite_policy();
+
+-- A store waiting for review (or rejected/suspended) cannot turn on ordering.
+create or replace function public.enforce_store_accepting_orders_policy()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.is_accepting_orders and not old.is_accepting_orders and not exists (
+    select 1 from public.tenants t
+    where t.id = new.tenant_id and t.status = 'active' and t.is_active
+  ) then
+    raise exception 'tenant_not_active' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.enforce_store_accepting_orders_policy() from public, anon, authenticated;
+
+create trigger store_settings_accepting_orders_policy
+  before update of is_accepting_orders on public.store_settings
+  for each row execute function public.enforce_store_accepting_orders_policy();

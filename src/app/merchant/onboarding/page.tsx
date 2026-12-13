@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidStoreSlug, normalizeStoreSlug } from "@/lib/auth-redirect.mjs";
 import "../login/login.css";
@@ -24,6 +24,8 @@ const availabilityText: Record<Availability, string> = {
 export default function MerchantOnboardingPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const slugRequest = useRef(0);
   const [email, setEmail] = useState("");
   const [emailConfirmed, setEmailConfirmed] = useState(false);
   const [stores, setStores] = useState<Store[]>([]);
@@ -36,7 +38,7 @@ export default function MerchantOnboardingPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    setError("");
+    setLoadError("");
     try {
       const response = await fetch("/api/merchant/onboarding", { cache: "no-store" });
       if (response.status === 401) { router.replace("/merchant/login"); return; }
@@ -46,7 +48,7 @@ export default function MerchantOnboardingPage() {
       setEmailConfirmed(Boolean(result.emailConfirmed));
       setStores(result.stores || []);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "讀取失敗。");
+      setLoadError(cause instanceof Error ? cause.message : "讀取失敗。");
     } finally {
       setLoading(false);
     }
@@ -59,12 +61,14 @@ export default function MerchantOnboardingPage() {
     setSlug(normalized);
     if (!normalized) { setAvailability(null); return; }
     if (!isValidStoreSlug(normalized)) { setAvailability("invalid"); return; }
+    // Ignore answers to older checks that arrive after a newer one.
+    const requestId = ++slugRequest.current;
     try {
       const response = await fetch("/api/merchant/onboarding?slug=" + encodeURIComponent(normalized), { cache: "no-store" });
       const result = await response.json() as { availability?: Availability };
-      setAvailability(result.availability || null);
+      if (requestId === slugRequest.current) setAvailability(result.availability || null);
     } catch {
-      setAvailability(null);
+      if (requestId === slugRequest.current) setAvailability(null);
     }
   }
 
@@ -89,15 +93,21 @@ export default function MerchantOnboardingPage() {
     }
   }
 
-  const current = stores.find(store => store.role === "owner" && store.status !== "rejected") || stores.find(store => store.status !== "rejected");
-  const lastRejected = stores.find(store => store.status === "rejected");
+  // Only stores this account owns count here; being staff at another store
+  // does not stop someone from opening their own.
+  const owned = stores.filter(store => store.role === "owner");
+  const current = owned.find(store => store.status !== "rejected");
+  const lastRejected = owned.find(store => store.status === "rejected");
 
   return <main className="merchant-login-shell">
     <section className="merchant-login-card onboarding-card">
       <Link className="merchant-login-brand" href="/">好食光</Link>
       <span className="merchant-login-kicker">OPEN YOUR STORE</span>
       <h1>建立你的店家</h1>
-      {loading ? <p>讀取中…</p> : !emailConfirmed ? <>
+      {loading ? <p>讀取中…</p> : loadError ? <>
+        <p className="merchant-login-error" role="alert">{loadError}</p>
+        <button type="button" className="onboarding-retry" onClick={() => { setLoading(true); void load(); }}>重新讀取</button>
+      </> : !emailConfirmed ? <>
         <p>你的信箱 {email} 還沒驗證。請打開註冊時收到的驗證信，點連結後再回來。</p>
       </> : current ? <StoreStatus store={current} /> : <>
         {lastRejected && <div className="onboarding-notice is-rejected" role="status">
@@ -109,7 +119,7 @@ export default function MerchantOnboardingPage() {
         <form onSubmit={submit}>
           <label>店名<input required maxLength={60} value={name} onChange={event => setName(event.target.value)} placeholder="例如：老張麵店" /></label>
           <label>店家網址
-            <span className="onboarding-slug"><span>/store/</span><input required maxLength={50} value={slug} onChange={event => { setSlug(event.target.value); setAvailability(null); }} onBlur={() => void checkSlug()} placeholder="laozhang" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></span>
+            <span className="onboarding-slug"><span>/store/</span><input required maxLength={50} value={slug} onChange={event => { slugRequest.current += 1; setSlug(event.target.value); setAvailability(null); }} onBlur={() => void checkSlug()} placeholder="laozhang" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></span>
             {availability && <span className={"onboarding-hint " + (availability === "available" ? "is-ok" : "is-bad")}>{availabilityText[availability]}</span>}
           </label>
           <label>聯絡電話<input required type="tel" maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} placeholder="02-2345-6789" /></label>
@@ -118,7 +128,6 @@ export default function MerchantOnboardingPage() {
           <button type="submit" disabled={busy || availability === "invalid" || availability === "reserved" || availability === "taken"}>{busy ? "送出中…" : "送出審核"}</button>
         </form>
       </>}
-      {error && (loading || !emailConfirmed || current) && <p className="merchant-login-error" role="alert">{error}</p>}
       <small><Link href="/merchant/login">回到登入</Link></small>
     </section>
   </main>;

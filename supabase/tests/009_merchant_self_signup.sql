@@ -88,6 +88,13 @@ begin
   end;
 
   begin
+    perform public.create_tenant_application('新店', 'new-shop', '------', '台北市測試路 1 號');
+    raise exception 'phone without digits must be rejected';
+  exception when others then
+    if sqlerrm <> 'invalid_store_phone' then raise; end if;
+  end;
+
+  begin
     perform public.create_tenant_application('   ', 'new-shop', '0223456789', '台北市測試路 1 號');
     raise exception 'blank store name must be rejected';
   exception when others then
@@ -174,6 +181,30 @@ exception when check_violation then
   null;
 end $$;
 
+-- Owner cannot open ordering before approval.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000001', false);
+do $$
+begin
+  update public.store_settings set is_accepting_orders = true
+  where tenant_id = (select id from public.tenants where slug = 'new-shop');
+  raise exception 'pending store must not open ordering';
+exception when others then
+  if sqlerrm <> 'tenant_not_active' then raise; end if;
+end $$;
+reset role;
+
+-- A pending store cannot send staff invitations.
+do $$
+begin
+  insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
+  select t.id, 'owner-two@example.test', '30000000-0000-4000-8000-000000000004', 'staff', '30000000-0000-4000-8000-000000000001'
+  from public.tenants t where t.slug = 'new-shop';
+  raise exception 'pending store must not invite members';
+exception when others then
+  if sqlerrm <> 'tenant_not_active' then raise; end if;
+end $$;
+
 -- Public cannot see the pending store or its menu.
 set role anon;
 select set_config('request.jwt.claim.sub', '', false);
@@ -187,6 +218,40 @@ begin
   end if;
 end $$;
 reset role;
+
+select set_config('test.pending_tenant', id::text, false) from public.tenants where slug = 'new-shop';
+set role anon;
+do $$
+begin
+  if exists (select 1 from public.categories where tenant_id = current_setting('test.pending_tenant')::uuid)
+     or exists (select 1 from public.store_settings where tenant_id = current_setting('test.pending_tenant')::uuid) then
+    raise exception 'anon must not see pending store categories or settings';
+  end if;
+end $$;
+reset role;
+
+-- Another merchant cannot see the pending store.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', false);
+do $$
+begin
+  if exists (select 1 from public.tenants where slug = 'new-shop')
+     or exists (select 1 from public.products where name = '陽春麵') then
+    raise exception 'other merchants must not see a pending store';
+  end if;
+end $$;
+reset role;
+
+do $$
+begin
+  perform public.create_public_order('new-shop','測試顧客','0912345678','takeaway',null,'',
+    '[{"product_name":"陽春麵","category_name":"麵類","quantity":1}]'::jsonb,
+    '55555555-5555-4555-8555-000000000001'::uuid, repeat('a',64), repeat('b',64), repeat('c',64));
+  raise exception 'TEST_EXPECTED_PENDING_REJECTION_NOT_RAISED';
+exception when others then
+  if sqlerrm = 'TEST_EXPECTED_PENDING_REJECTION_NOT_RAISED' then raise; end if;
+  if position('store_unavailable' in sqlerrm) = 0 then raise; end if;
+end $$;
 
 -- Platform admin reviews.
 insert into public.platform_admins(user_id) values ('30000000-0000-4000-8000-000000000003');
@@ -262,6 +327,13 @@ begin
   ) then
     raise exception 'applicant must see their own rejection note';
   end if;
+  begin
+    insert into public.categories(tenant_id, name)
+    select a.tenant_id, '退回後新增' from public.list_my_tenant_applications() a where a.slug = 'another-shop';
+    raise exception 'rejected store must not accept menu changes';
+  exception when insufficient_privilege then
+    null;
+  end;
   perform public.create_tenant_application('第二間測試店', 'another-shop-2', '0911222333', '新北市測試路 3 號');
   if (select count(*) from public.list_my_tenant_applications()) <> 2 then
     raise exception 'applicant must see only their own two applications';
@@ -280,6 +352,28 @@ begin
   if not exists (select 1 from public.tenants where slug = 'another-shop-2' and status = 'pending_review') then
     raise exception 'rejected applicant must be able to apply again';
   end if;
+end $$;
+
+-- Approved stores may invite, at most 10 people per 24 hours.
+insert into auth.users(id, email, email_confirmed_at)
+select ('40000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'invitee' || n || '@example.test', now()
+from generate_series(1, 11) n;
+
+do $$
+declare v_tenant uuid;
+begin
+  select id into v_tenant from public.tenants where slug = 'new-shop';
+  insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
+  select v_tenant, 'invitee' || n || '@example.test', ('40000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+         'staff', '30000000-0000-4000-8000-000000000001'
+  from generate_series(1, 10) n;
+  begin
+    insert into public.tenant_membership_invites(tenant_id, normalized_email, user_id, role, invited_by)
+    values (v_tenant, 'invitee11@example.test', '40000000-0000-4000-8000-000000000011', 'staff', '30000000-0000-4000-8000-000000000001');
+    raise exception 'eleventh invite in 24 hours must be rejected';
+  exception when others then
+    if sqlerrm <> 'tenant_invite_rate_limited' then raise; end if;
+  end;
 end $$;
 
 select 'PASS: merchant self-signup tests completed.' as result;

@@ -4,7 +4,18 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { merchantLandingPath } from "@/lib/merchant-landing";
 import "../login/login.css";
+
+function resetErrorMessage(cause: unknown) {
+  const code = typeof cause === "object" && cause && "code" in cause ? String((cause as { code?: unknown }).code) : "";
+  if (code === "same_password") return "新密碼不能和舊密碼相同。";
+  if (code === "weak_password") return "密碼強度不足，請換一個更長或更複雜的密碼。";
+  if (code === "session_not_found" || code === "session_expired" || code === "refresh_token_not_found") {
+    return "重設連結已失效，請重新寄送重設密碼信。";
+  }
+  return "更新密碼失敗，請稍後再試；若持續失敗請重新寄送重設密碼信。";
+}
 
 export default function MerchantResetPasswordPage() {
   const router = useRouter();
@@ -27,12 +38,13 @@ export default function MerchantResetPasswordPage() {
     if (password !== confirm) { setError("兩次輸入的密碼不一致。"); return; }
     setBusy(true);
     try {
-      const { error: authError } = await createSupabaseBrowserClient().auth.updateUser({ password });
+      const supabase = createSupabaseBrowserClient();
+      const { error: authError } = await supabase.auth.updateUser({ password });
       if (authError) throw authError;
-      router.replace("/merchant/orders");
+      router.replace(await merchantLandingPath(supabase));
       router.refresh();
-    } catch {
-      setError("更新密碼失敗，連結可能已過期，請重新申請。");
+    } catch (cause) {
+      setError(resetErrorMessage(cause));
     } finally {
       setBusy(false);
     }

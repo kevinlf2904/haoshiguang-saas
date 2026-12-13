@@ -22,6 +22,9 @@
 - `platform_admins`：平台管理員名單，只能用 SQL（service role）新增，瀏覽器無法讀寫。
 - 函式：`check_tenant_slug`、`create_tenant_application`（需已驗證 email、每帳號一間店、24 小時最多 3 次申請）、`list_my_tenant_applications`、`list_tenant_applications`、`review_tenant_application`。
 - `tenants` 的公開讀取改為欄位授權：顧客端只讀得到店名、網址、電話、地址等欄位；申請人與審核紀錄不公開。
+- `has_tenant_role` 改為只在店家狀態是審核中或已上架時成立：被退回或停權的店，負責人與管理者不能再修改菜單、設定或資料。
+- 只有已上架的店可以邀請會員，每間店 24 小時最多 10 位（API 先擋，資料庫觸發器再擋一次）。
+- 審核中的店不能把「接受訂單」打開，通過後由店家自己打開。
 
 ## 上線前要做（需要負責人同意，正式環境）
 
@@ -30,9 +33,26 @@
 3. Supabase Auth 設定：
    - 開啟 Email signup，開啟 Confirm email。
    - 設定自訂 SMTP（Supabase 內建寄信只寄給組織成員，正式使用一定要換）。
-   - Site URL 設為正式網址；Redirect URLs 加入 `<正式網址>/auth/confirm`。
-   - 視需要修改驗證信與重設密碼信的中文範本。
+   - Site URL 設為正式網址。Redirect URLs 加入 `<正式網址>/auth/confirm**`，並視需要加入 Preview 網域（例如 `https://deploy-preview-*--haoshiguang.netlify.app/auth/confirm**`）。結尾的 `**` 讓帶 `?next=...` 的網址也能符合。
+   - **必做：把「Confirm signup」與「Reset password」信件範本改成 token_hash 連結。** 預設範本走 PKCE（`code`），只能在同一個瀏覽器打開；在電腦註冊、用手機開信會失敗。改成下面這樣，任何裝置都能打開：
+
+     Confirm signup：
+     ```html
+     <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/merchant/onboarding">驗證信箱並開始建立店家</a>
+     ```
+
+     Reset password：
+     ```html
+     <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/merchant/reset-password">設定新密碼</a>
+     ```
 4. 在 Preview 環境走一次：註冊 → 收信驗證 → 建店 → 建菜單 → 管理員通過 → 顧客端看得到。
+
+## 已知限制（之後再做）
+
+- 被退回的店會一直佔用原本的網址，重新申請要換一個。
+- `suspended`（停權）狀態目前沒有進出的操作頁面。
+- 平台審核清單沒有分頁。
+- 審核中的店仍可在店家資料頁把電話或地址清空、店名改到 80 字（審核時管理員會看到目前內容）。
 
 ## 本機
 
