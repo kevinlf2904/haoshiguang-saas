@@ -1,10 +1,14 @@
 -- RLS helpers live in the private schema: not callable over the REST API, but
 -- still usable by the policies that anon and authenticated requests evaluate.
 \set ON_ERROR_STOP on
+-- pg_get_expr qualifies names relative to search_path; pin it so policy text
+-- always shows the schema.
+set search_path = public;
 
 do $$
 declare
   fn text;
+  sig text;
   policy_count integer;
 begin
   foreach fn in array array['is_tenant_member', 'has_tenant_role', 'is_modifier_group_publicly_assigned'] loop
@@ -15,65 +19,67 @@ begin
       raise exception 'public.% must not exist: functions in public are exposed as REST RPC endpoints', fn;
     end if;
 
-    if not exists (
-      select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private' and p.proname = fn
-        and p.prosecdef
-        and array_to_string(p.proconfig, ',') ~ 'search_path=(""|)$'
-    ) then
+    select p.oid::regprocedure::text into sig
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = fn
+      and p.prosecdef
+      and 'search_path=""' = any(p.proconfig);
+    if sig is null then
       raise exception 'private.% must exist as SECURITY DEFINER with an empty search_path', fn;
     end if;
 
-    if exists (
-      select 1
-      from pg_proc p
-      join pg_namespace n on n.oid = p.pronamespace
-      cross join lateral aclexplode(p.proacl) a
-      where n.nspname = 'private' and p.proname = fn
-        and a.grantee = 0 and a.privilege_type = 'EXECUTE'
-    ) then
-      raise exception 'PUBLIC must not have EXECUTE on private.%', fn;
+    if has_function_privilege('public', sig, 'EXECUTE') then
+      raise exception 'PUBLIC must not have EXECUTE on %', sig;
+    end if;
+    if not has_function_privilege('anon', sig, 'EXECUTE')
+       or not has_function_privilege('authenticated', sig, 'EXECUTE') then
+      raise exception 'anon and authenticated must keep EXECUTE on % so RLS policies can call it', sig;
     end if;
   end loop;
 
-  if not has_function_privilege('anon', 'private.is_tenant_member(uuid)', 'EXECUTE')
-     or not has_function_privilege('anon', 'private.has_tenant_role(uuid, public.member_role[])', 'EXECUTE')
-     or not has_function_privilege('anon', 'private.is_modifier_group_publicly_assigned(uuid, uuid)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'private.is_tenant_member(uuid)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'private.has_tenant_role(uuid, public.member_role[])', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'private.is_modifier_group_publicly_assigned(uuid, uuid)', 'EXECUTE') then
-    raise exception 'anon and authenticated must keep EXECUTE so RLS policies can call the helpers';
-  end if;
-
-  if not has_schema_privilege('anon', 'private', 'USAGE')
-     or not has_schema_privilege('authenticated', 'private', 'USAGE') then
-    raise exception 'anon and authenticated need USAGE on schema private for policy evaluation';
-  end if;
-  if has_schema_privilege('anon', 'private', 'CREATE')
+  if has_schema_privilege('anon', 'private', 'USAGE')
+     or has_schema_privilege('authenticated', 'private', 'USAGE')
+     or has_schema_privilege('anon', 'private', 'CREATE')
      or has_schema_privilege('authenticated', 'private', 'CREATE') then
-    raise exception 'API roles must not create objects in schema private';
+    raise exception 'API roles must not use or create objects in schema private';
   end if;
 
   select count(*) into policy_count
   from pg_policies
   where schemaname = 'public'
-    and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'private\.(is_tenant_member|has_tenant_role|is_modifier_group_publicly_assigned)';
+    and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'private\.(is_tenant_member|has_tenant_role|is_modifier_group_publicly_assigned)\(';
   if policy_count < 19 then
     raise exception 'expected at least 19 policies to call the private helpers, found %', policy_count;
   end if;
-
-  if exists (
-    select 1 from pg_policies
-    where schemaname = 'public'
-      and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'public\.(is_tenant_member|has_tenant_role|is_modifier_group_publicly_assigned)'
-  ) then
-    raise exception 'no policy may still reference the old public helpers';
-  end if;
 end $$;
 
--- Anonymous storefront reads still evaluate policies that call the helpers.
-set role anon;
-select set_config('request.jwt.claim.sub', '', false);
+-- Anonymous storefront reads still evaluate policies that call the helpers,
+-- including a publicly assigned modifier group and its option.
+begin;
+do $$
+declare
+  v_tenant uuid;
+  v_product uuid;
+  v_group uuid;
+begin
+  select t.id into v_tenant from public.tenants t where t.slug = 'laozhang';
+  select p.id into v_product
+  from public.products p join public.categories c on c.id = p.category_id
+  where p.tenant_id = v_tenant and p.is_available and c.is_active
+  order by p.sort_order limit 1;
+  if v_tenant is null or v_product is null then
+    raise exception 'seed store and an available product are required';
+  end if;
+  insert into public.modifier_groups (tenant_id, name) values (v_tenant, '測試加購')
+  returning id into v_group;
+  insert into public.modifier_options (tenant_id, group_id, name, price_delta)
+  values (v_tenant, v_group, '加蛋', 10);
+  insert into public.product_modifier_groups (tenant_id, product_id, group_id)
+  values (v_tenant, v_product, v_group);
+end $$;
+
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
 do $$
 declare n integer;
 begin
@@ -81,14 +87,17 @@ begin
   if n < 1 then raise exception 'anon must still see active stores'; end if;
   select count(*) into n from public.products;
   if n < 1 then raise exception 'anon must still see the menu'; end if;
-  perform count(*) from public.modifier_groups;
-  perform count(*) from public.modifier_options;
+  select count(*) into n from public.modifier_groups where name = '測試加購';
+  if n <> 1 then raise exception 'anon must see a publicly assigned modifier group'; end if;
+  select count(*) into n from public.modifier_options where name = '加蛋';
+  if n <> 1 then raise exception 'anon must see options of a publicly assigned group'; end if;
 end $$;
-reset role;
+rollback;
 
 -- A signed-in user with no membership sees the public menu but no orders.
-set role authenticated;
-select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-0000000000ff', false);
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-0000000000ff', true);
 do $$
 declare n integer;
 begin
@@ -99,5 +108,4 @@ begin
   select count(*) into n from public.memberships;
   if n <> 0 then raise exception 'non-member must not see memberships'; end if;
 end $$;
-reset role;
-select set_config('request.jwt.claim.sub', '', false);
+rollback;
