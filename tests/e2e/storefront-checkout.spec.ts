@@ -255,6 +255,8 @@ test("顧客菜單 → 店家營業設定 → 資料庫拒單 → 真實建立�
   await merchantPage.goto("/merchant/orders");
   await expect(merchantPage.getByRole("heading", { name: "訂單管理" })).toBeVisible();
   await expect(merchantPage.getByText("每 30 秒自動更新")).toBeVisible();
+  // Push is not configured in the isolated E2E stack: the page must say so instead of breaking.
+  await expect(merchantPage.getByRole("region", { name: "手機推播設定" })).toBeVisible();
   const invalidScopeStatus = await merchantPage.evaluate(async () => {
     const response = await fetch("/api/merchant/orders?scope=invalid", { cache: "no-store" });
     return response.status;

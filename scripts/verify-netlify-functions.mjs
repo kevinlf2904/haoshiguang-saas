@@ -53,6 +53,8 @@ try {
 
   assert.ok(existsSync(bundledFunctionEntry), "Expected bundled order-retention.mjs entry file.");
   assert.ok(existsSync(bundledSupabasePkg), "Expected @supabase/supabase-js resolved inside bundle.");
+  const bundledWebPushPkg = join(bundleDir, "node_modules", "web-push", "package.json");
+  assert.ok(existsSync(bundledWebPushPkg), "Expected web-push (cleanup failure alerts) resolved inside bundle.");
 
   const bundledSource = readFileSync(bundledFunctionEntry, "utf8");
   assert.ok(
@@ -121,7 +123,7 @@ try {
       bundler: retentionFn.bundler,
       verifiedBundleArtifacts: [
         "netlify/functions/order-retention.mjs (inlined src/lib/order-retention.mjs)",
-        "node_modules/@supabase/supabase-js/package.json",
+        "node_modules/@supabase/supabase-js/package.json", "node_modules/web-push/package.json",
       ],
     }),
   );

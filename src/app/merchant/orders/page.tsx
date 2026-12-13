@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutMerchant } from "@/lib/merchant-sign-out";
 import {
   MERCHANT_ORDERS_POLL_INTERVAL_MS,
   shouldPollDocument,
   type MerchantOrdersScope,
 } from "@/lib/polling-policy.mjs";
+import PushSetup from "./push-setup";
 import "./orders.css";
 import { StoreReviewNotice } from "../store-review-notice";
 
@@ -232,7 +233,7 @@ export default function MerchantOrdersPage() {
   }
 
   async function signOut() {
-    await createSupabaseBrowserClient().auth.signOut();
+    await signOutMerchant();
     router.replace("/merchant/login");
     router.refresh();
   }
@@ -261,6 +262,7 @@ export default function MerchantOrdersPage() {
         </button>
       </div>
     </section>
+    <PushSetup />
     {newOrderIds.length > 0 && <div className="new-order-banner" role="status">
       <strong>收到 {newOrderIds.length} 筆新訂單</strong>
       <span>請查看下方待接單項目</span>

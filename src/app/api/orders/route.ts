@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getTrustedClientIp } from "../../../lib/trusted-client-ip.mjs";
 import { normalizePhoneNumber } from "../../../lib/phone-normalization.mjs";
 import { deriveTrackingToken, hashTrackingToken, loadTrackingKeyRing } from "../../../lib/order-tracking-crypto.mjs";
+import { NOTIFY_DEADLINE_MS, notifyNewOrder, sendOpsAlert, settleWithin } from "../../../lib/push-notify.mjs";
 
 export const runtime = "nodejs";
 
@@ -25,6 +26,22 @@ type CheckoutBody = {
 };
 
 const json = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+
+// Unexpected server-side failures (not customer input errors) alert the operator.
+// The alert names the store and a short reason only, never customer details.
+async function alertOrderFailure(
+  reason: string,
+  storeSlug: string,
+  supabase: Parameters<typeof sendOpsAlert>[0]["supabase"] = null,
+) {
+  // Capped so an alert can never hold the customer's response for long.
+  await settleWithin(sendOpsAlert({
+    kind: `order_failure:${reason}`,
+    title: "好食光｜下單失敗",
+    message: `店家 ${storeSlug} 有顧客下單失敗（${reason}），請盡快檢查。`,
+    supabase,
+  }), NOTIFY_DEADLINE_MS);
+}
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function keyedHash(value: string, secret: string) {
@@ -124,7 +141,10 @@ export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const trackingKeyRing = loadTrackingKeyRing();
-  if (!supabaseUrl || !serviceRoleKey || !trackingKeyRing) return json("訂單服務尚未設定，請稍後再試。", 503);
+  if (!supabaseUrl || !serviceRoleKey || !trackingKeyRing) {
+    await alertOrderFailure("訂單服務設定不完整", body.storeSlug);
+    return json("訂單服務尚未設定，請稍後再試。", 503);
+  }
 
   const [ipHash, phoneHash] = await Promise.all([
     keyedHash("ip:" + clientIp, serviceRoleKey),
@@ -161,24 +181,44 @@ export async function POST(request: NextRequest) {
     if (error.message.includes("order_total_exceeds_limit")) return json("訂單金額超過系統允許上限，請聯絡店家。", 400);
     if (error.message.includes("idempotency_key_payload_mismatch")) return json("這筆送單識別碼已用於不同訂單內容，請重新整理購物車後再送出。", 409);
     if (error.code === "22023") return json("訂單資料不完整或格式有誤，請重新確認。", 400);
+    console.error("public_order_create_failed", JSON.stringify({ code: error.code || null }));
+    await alertOrderFailure(`資料庫錯誤 ${error.code || "unknown"}`, body.storeSlug, supabase);
     return json("訂單暫時無法建立，請稍後再試。", 500);
   }
 
-  const { error: trackingError } = await supabase.from("public_order_tracking").upsert(
-    { order_id: data.id, token_hash: trackingTokenHash, key_version: trackingKeyRing.activeVersion },
-    { onConflict: "order_id", ignoreDuplicates: true },
+  // The order exists from here on: notify store devices while the tracking
+  // link is prepared. Waiting keeps the serverless function alive mid-send,
+  // but never longer than NOTIFY_DEADLINE_MS. notifyNewOrder never throws and
+  // skips checkout replays.
+  const keyRing = trackingKeyRing;
+  const notification = settleWithin(
+    notifyNewOrder({ supabase, tenantSlug: body.storeSlug, order: data }),
+    NOTIFY_DEADLINE_MS,
   );
-  if (trackingError) return json("訂單已建立，但查詢連結尚未準備完成；請保留原頁面並重試。", 503);
+  const [orderResponse] = await Promise.all([
+    issueTrackingLink(),
+    notification,
+  ]);
+  if (orderResponse.status >= 500) await alertOrderFailure("訂單已建立但查詢連結失敗", body.storeSlug, supabase);
+  return orderResponse;
 
-  const { data: trackingRecord, error: trackingReadError } = await supabase
-    .from("public_order_tracking").select("token_hash,key_version").eq("order_id", data.id).maybeSingle();
-  if (trackingReadError || !trackingRecord) return json("訂單已建立，但查詢連結尚未準備完成；請保留原頁面並重試。", 503);
-  const issuedSecret = trackingKeyRing.keys.get(trackingRecord.key_version);
-  if (!issuedSecret) return json("訂單查詢金鑰尚未完成設定，請稍後再試。", 503);
-  const issuedToken = deriveTrackingToken(body.storeSlug, idempotencyKey, issuedSecret);
-  if (hashTrackingToken(issuedToken, issuedSecret) !== trackingRecord.token_hash) {
-    return json("訂單查詢連結驗證失敗，請聯絡店家確認。", 503);
+  async function issueTrackingLink() {
+    const { error: trackingError } = await supabase.from("public_order_tracking").upsert(
+      { order_id: data.id, token_hash: trackingTokenHash, key_version: keyRing.activeVersion },
+      { onConflict: "order_id", ignoreDuplicates: true },
+    );
+    if (trackingError) return json("訂單已建立，但查詢連結尚未準備完成；請保留原頁面並重試。", 503);
+
+    const { data: trackingRecord, error: trackingReadError } = await supabase
+      .from("public_order_tracking").select("token_hash,key_version").eq("order_id", data.id).maybeSingle();
+    if (trackingReadError || !trackingRecord) return json("訂單已建立，但查詢連結尚未準備完成；請保留原頁面並重試。", 503);
+    const issuedSecret = keyRing.keys.get(trackingRecord.key_version);
+    if (!issuedSecret) return json("訂單查詢金鑰尚未完成設定，請稍後再試。", 503);
+    const issuedToken = deriveTrackingToken(body.storeSlug, idempotencyKey, issuedSecret);
+    if (hashTrackingToken(issuedToken, issuedSecret) !== trackingRecord.token_hash) {
+      return json("訂單查詢連結驗證失敗，請聯絡店家確認。", 503);
+    }
+
+    return NextResponse.json({ order: { ...data, tracking_token: issuedToken } }, { status: 201 });
   }
-
-  return NextResponse.json({ order: { ...data, tracking_token: issuedToken } }, { status: 201 });
 }

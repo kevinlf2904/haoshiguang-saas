@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutMerchant } from "@/lib/merchant-sign-out";
 import "./products.css";
 import { StoreReviewNotice } from "../store-review-notice";
 
@@ -119,7 +119,7 @@ export default function MerchantProductsPage() {
   }
 
   async function signOut() {
-    await createSupabaseBrowserClient().auth.signOut();
+    await signOutMerchant();
     router.replace("/merchant/login"); router.refresh();
   }
 

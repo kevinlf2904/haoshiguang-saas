@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth.mjs";
-import { runOrderRetentionCleanup } from "@/lib/order-retention.mjs";
+import { notifyOrderRetentionFailure, runOrderRetentionCleanup } from "@/lib/order-retention.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +18,15 @@ export async function GET(request: NextRequest) {
     return response("未授權的排程請求。", 401);
   }
 
-  const result = await runOrderRetentionCleanup(process.env);
+  let result: Awaited<ReturnType<typeof runOrderRetentionCleanup>>;
+  try {
+    result = await runOrderRetentionCleanup(process.env);
+  } catch (error) {
+    console.error("order_retention_cron_cleanup_threw", JSON.stringify({ message: String(error).slice(0, 200) }));
+    result = { ok: false, status: 500, error: "資料保留清理未完成，請檢查維護日誌。" };
+  }
   if (!result.ok) {
+    await notifyOrderRetentionFailure(result, process.env);
     if (result.cleanup !== undefined) {
       return NextResponse.json({ ok: false, cleanup: result.cleanup }, {
         status: result.status,

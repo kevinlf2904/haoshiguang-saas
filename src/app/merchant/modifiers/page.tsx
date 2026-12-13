@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { signOutMerchant } from "@/lib/merchant-sign-out";
 import "./modifiers.css";
 type Membership={tenant_id:string;role:string;tenants:{id:string;name:string;slug:string}|null};
 type Product={id:string;name:string;price:number;is_available:boolean};
@@ -17,7 +17,7 @@ export default function MerchantModifiersPage(){
  async function addGroup(e:FormEvent<HTMLFormElement>){e.preventDefault();const lo=required?Number(min):0,hi=kind==="single"?1:Number(max);if(!await save("POST",{action:"group",name:groupName,selectionType:kind,isRequired:required,minSelections:lo,maxSelections:hi},"規格群組已建立。"))return;setGroupName("");}
  async function addOption(e:FormEvent<HTMLFormElement>,groupId:string){e.preventDefault();const d=drafts[groupId]||{name:"",price:"0"};if(await save("POST",{action:"option",groupId,name:d.name,priceDelta:Number(d.price)},"規格選項已新增。"))setDrafts(v=>({...v,[groupId]:{name:"",price:"0"}}));}
  async function editOption(e:FormEvent<HTMLFormElement>,optionId:string){e.preventDefault();const draft=optionEdits[optionId];if(!draft||!draft.name.trim()||draft.name.trim().length>60||!Number.isSafeInteger(Number(draft.price))||Number(draft.price)<-10000000||Number(draft.price)>10000000){setError("請確認選項名稱與整數加價（-10,000,000 至 10,000,000）。");return;}if(await save("PATCH",{action:"option",id:optionId,name:draft.name,priceDelta:Number(draft.price)},"規格選項已更新。"))setEditingOptionId("");}
- async function signOut(){await createSupabaseBrowserClient().auth.signOut();router.replace("/merchant/login");router.refresh();}
+ async function signOut(){await signOutMerchant();router.replace("/merchant/login");router.refresh();}
  const store=memberships.find(m=>m.tenant_id===tenantId)?.tenants;
  return <main className="merchant-modifiers-shell">
  <header className="merchant-modifiers-header"><Link href="/" className="merchant-modifiers-brand">好食光 <span>店家管理</span></Link><nav><Link href="/merchant/orders">訂單管理</Link><Link href="/merchant/products">商品管理</Link><Link href="/merchant/settings">營業設定</Link><Link href="/merchant/members">會員管理</Link><button onClick={signOut}>登出</button></nav></header>

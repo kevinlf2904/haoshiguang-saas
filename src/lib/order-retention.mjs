@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { sendOpsAlert } from "./push-notify.mjs";
 
 /**
  * Shared server-side retention cleanup runner used by both the Next.js cron
@@ -46,4 +47,38 @@ export async function runOrderRetentionCleanup(
     status: 200,
     cleanup: data,
   };
+}
+
+/**
+ * Tells the operator that the daily cleanup did not finish. Uses the
+ * webhook and/or ops push devices configured in env; never throws.
+ */
+export async function notifyOrderRetentionFailure(result, env = process.env, createSupabaseClient = createClient) {
+  const supabaseUrl = env?.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = env?.SUPABASE_SERVICE_ROLE_KEY;
+  let supabase = null;
+  if (supabaseUrl && serviceRoleKey) {
+    try {
+      supabase = createSupabaseClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } catch {
+      supabase = null;
+    }
+  }
+  const failedStores = Number(result?.cleanup?.tenants_failed || 0);
+  const detail = failedStores > 0
+    ? `有 ${failedStores} 間店的資料沒有清理完成`
+    : (result?.error || "清理程序沒有完成");
+  try {
+    return await sendOpsAlert({
+      kind: "order_retention_failure",
+      title: "好食光｜每日資料清理失敗",
+      message: `${detail}，請檢查 Netlify 函式紀錄與 Supabase 狀態。`,
+      supabase,
+      env,
+    });
+  } catch {
+    return null;
+  }
 }
