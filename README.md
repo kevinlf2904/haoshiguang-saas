@@ -35,6 +35,8 @@
 
 登入後，店家負責人可透過 `/api/merchant/members` 管理會員 API：owner 可邀請 manager/staff；manager 僅可邀請 staff。兩者可查看會員；owner 可移除 manager/staff，manager 僅可移除 staff。邀請紀錄以店家與 email 唯一化，重試會檢查並補齊既有會員權限，不重複建立邀請。一般邀請不允許授予 owner。負責人移轉目前不支援，必須另行設計安全的移轉流程。目前已提供店家後台會員管理頁面與 API。
 
+新店家可自行註冊（`/merchant/signup`），驗證 email 後送出開店申請，經平台管理員在 `/admin/applications` 審核通過才會對顧客公開。流程、資料庫設計與正式環境上線步驟見 [docs/merchant-self-signup.md](docs/merchant-self-signup.md)。
+
 ## 環境變數
 
 | 變數 | 用途 | 是否公開 |

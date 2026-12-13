@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import "./products.css";
+import { StoreReviewNotice } from "../store-review-notice";
 
 type Membership = { tenant_id: string; role: "owner" | "manager" | "staff"; tenants: { id: string; name: string; slug: string } | null };
 type Category = { id: string; name: string; sort_order: number; is_active: boolean };
@@ -127,6 +128,7 @@ export default function MerchantProductsPage() {
       <Link href="/" className="merchant-products-brand">好食光 <span>店家管理</span></Link>
       <div><Link href="/merchant/orders">訂單管理</Link><Link href="/merchant/modifiers">規格與加購</Link><Link href="/merchant/settings">營業設定</Link><Link href="/merchant/members">會員管理</Link><button onClick={signOut}>登出</button></div>
     </header>
+    <StoreReviewNotice />
     <section className="merchant-products-intro">
       <div><span className="merchant-products-kicker">MENU MANAGEMENT</span><h1>商品管理</h1><p>管理店內分類、商品價格與販售狀態。</p></div>
       {memberships.length > 1 && <label className="store-picker">目前店家<select value={tenantId} onChange={event => { setTenantId(event.target.value); void load(event.target.value); }}><option value="">選擇店家</option>{memberships.map(item => item.tenants && <option key={item.tenant_id} value={item.tenant_id}>{item.tenants.name}</option>)}</select></label>}
