@@ -8,6 +8,7 @@ import {
   ORDER_TRACKING_POLL_INTERVAL_MS,
   shouldPollDocument,
 } from "@/lib/polling-policy.mjs";
+import { trackingStepMarker } from "@/lib/storefront-display.mjs";
 import "./tracking.css";
 
 type Order = {
@@ -115,7 +116,7 @@ export default function OrderTrackingClient() {
             </div>
             {order.status !== "cancelled" && <ol className="tracking-steps">
               {progress.map((step, index) => <li key={step} className={index <= currentIndex ? "done" : ""}>
-                <span className="tracking-dot">{index < currentIndex ? "✓" : index + 1}</span>
+                <span className="tracking-dot">{trackingStepMarker(index, currentIndex, order.status)}</span>
                 <span>{statusLabels[step]}</span>
               </li>)}
             </ol>}
@@ -136,7 +137,7 @@ export default function OrderTrackingClient() {
           </> : null}
         <p className="tracking-privacy">此連結是訂單專屬查詢憑證，請勿轉傳給他人。</p>
       </section>
-      <footer className="tracking-footer">好食光 · 讓每一餐，都剛剛好。</footer>
+      <footer className="tracking-footer">好食光 · 讓每一餐，都剛剛好。<nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
     </main>
   );
 }

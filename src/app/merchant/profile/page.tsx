@@ -11,7 +11,7 @@ type Membership = {
   role: string;
   tenants: { id: string; name: string; slug: string } | null;
 };
-type Profile = { id: string; name: string; slug: string; phone: string | null; address: string | null };
+type Profile = { id: string; name: string; slug: string; phone: string | null; address: string | null; area_label: string | null; tagline: string | null };
 
 export default function MerchantProfilePage() {
   const router = useRouter();
@@ -65,6 +65,8 @@ export default function MerchantProfilePage() {
           name: profile.name,
           phone: profile.phone || "",
           address: profile.address || "",
+          areaLabel: profile.area_label || "",
+          tagline: profile.tagline || "",
         }),
       });
       const result = await response.json() as { profile?: Profile; error?: string };
@@ -97,7 +99,7 @@ export default function MerchantProfilePage() {
     </header>
     <section className="merchant-profile-intro">
       <span>STORE PROFILE</span><h1>店家資料</h1>
-      <p>管理顧客點餐頁顯示的店名、聯絡電話與地址。</p>
+      <p>管理顧客點餐頁顯示的店名、聯絡電話、地址與店家介紹。</p>
       {memberships.length > 1 && <label>管理店家
         <select value={tenantId} onChange={event => { setTenantId(event.target.value); void load(event.target.value); }}>
           {memberships.map(item => item.tenants && <option key={item.tenant_id} value={item.tenant_id}>{item.tenants.name}</option>)}
@@ -124,6 +126,16 @@ export default function MerchantProfilePage() {
           <textarea value={profile.address || ""} maxLength={200} rows={3} disabled={!canManage}
             onChange={event => setProfile(current => current ? { ...current, address: event.target.value } : current)} />
           <small>顯示於店家點餐頁，最多 200 個字。</small>
+        </label>
+        <label>所在地區（選填）
+          <input value={profile.area_label || ""} maxLength={30} disabled={!canManage} placeholder="例如：文山區・萬芳"
+            onChange={event => setProfile(current => current ? { ...current, area_label: event.target.value } : current)} />
+          <small>顯示在點餐頁店名上方的小標，最多 30 個字；留空則不顯示。</small>
+        </label>
+        <label>店家介紹（選填）
+          <textarea value={profile.tagline || ""} maxLength={120} rows={2} disabled={!canManage} placeholder="例如：一碗熱騰騰的好味道，今天也替你好好準備。"
+            onChange={event => setProfile(current => current ? { ...current, tagline: event.target.value } : current)} />
+          <small>顯示在點餐頁店名下方的一句話介紹，最多 120 個字；留空則顯示通用文字。</small>
         </label>
         {canManage ? <button className="save-profile" disabled={saving || !profile.name.trim()} onClick={() => void save()}>
           {saving ? "儲存中…" : "儲存店家資料"}
