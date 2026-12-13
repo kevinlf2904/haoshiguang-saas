@@ -5,7 +5,7 @@ import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { isCaptchaError } from "@/lib/captcha-config.mjs";
-import { CAPTCHA_ENABLED, CAPTCHA_FAILED_MESSAGE, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, type CaptchaHandle } from "../captcha-field";
+import { CAPTCHA_ENABLED, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, captchaFailureMessage, type CaptchaHandle } from "../captcha-field";
 import "../login/login.css";
 
 export default function MerchantSignupPage() {
@@ -47,7 +47,7 @@ export default function MerchantSignupPage() {
       // cannot be used to find out who is registered.
       setSent(true);
     } catch (caught) {
-      setError(isCaptchaError(caught) ? CAPTCHA_FAILED_MESSAGE : "目前無法建立帳號，請稍後再試。");
+      setError(isCaptchaError(caught) ? captchaFailureMessage() : "目前無法建立帳號，請稍後再試。");
     } finally {
       // Turnstile tokens are single use.
       captcha.current?.reset();
@@ -71,7 +71,7 @@ export default function MerchantSignupPage() {
           <label>再輸入一次密碼<input type="password" autoComplete="new-password" required minLength={8} value={confirm} onChange={event => setConfirm(event.target.value)} /></label>
           <CaptchaField ref={captcha} onToken={setCaptchaToken} />
           {error && <p className="merchant-login-error" role="alert">{error}</p>}
-          <button type="submit" disabled={busy || (CAPTCHA_ENABLED && !captchaToken)}>{busy ? "建立中…" : "建立帳號"}</button>
+          <button type="submit" disabled={busy}>{busy ? "建立中…" : "建立帳號"}</button>
         </form>
       </>}
       <small>已經有帳號？<Link href="/merchant/login">登入管理後台</Link></small>

@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { isCaptchaError } from "@/lib/captcha-config.mjs";
-import { CAPTCHA_ENABLED, CAPTCHA_FAILED_MESSAGE, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, type CaptchaHandle } from "../captcha-field";
+import { CAPTCHA_ENABLED, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, captchaFailureMessage, type CaptchaHandle } from "../captcha-field";
 import { merchantLandingPath } from "@/lib/merchant-landing";
 import "./login.css";
 
@@ -41,7 +41,7 @@ export default function MerchantLoginPage() {
       router.replace(await merchantLandingPath(supabase));
       router.refresh();
     } catch (caught) {
-      setError(isCaptchaError(caught) ? CAPTCHA_FAILED_MESSAGE : "登入失敗，請確認帳號、密碼及 Supabase Auth 設定。");
+      setError(isCaptchaError(caught) ? captchaFailureMessage() : "登入失敗，請確認帳號、密碼及 Supabase Auth 設定。");
     } finally {
       captcha.current?.reset();
       setBusy(false);
@@ -59,7 +59,7 @@ export default function MerchantLoginPage() {
         <label>密碼<input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
         <CaptchaField ref={captcha} onToken={setCaptchaToken} />
         {error && <p className="merchant-login-error" role="alert">{error}</p>}
-        <button type="submit" disabled={busy || (CAPTCHA_ENABLED && !captchaToken)}>{busy ? "登入中…" : "登入管理後台"}</button>
+        <button type="submit" disabled={busy}>{busy ? "登入中…" : "登入管理後台"}</button>
       </form>
       <div className="merchant-login-links"><Link href="/merchant/forgot-password">忘記密碼</Link><Link href="/merchant/signup">想開店？註冊店家帳號</Link></div>
       <small>新註冊的店家需經平台審核，通過後顧客才看得到。</small>

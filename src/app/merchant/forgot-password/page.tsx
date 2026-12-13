@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { isCaptchaError } from "@/lib/captcha-config.mjs";
-import { CAPTCHA_ENABLED, CAPTCHA_FAILED_MESSAGE, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, type CaptchaHandle } from "../captcha-field";
+import { CAPTCHA_ENABLED, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, captchaFailureMessage, type CaptchaHandle } from "../captcha-field";
 import "../login/login.css";
 
 export default function MerchantForgotPasswordPage() {
@@ -29,7 +29,7 @@ export default function MerchantForgotPasswordPage() {
       if (authError) throw authError;
       setSent(true);
     } catch (caught) {
-      setError(isCaptchaError(caught) ? CAPTCHA_FAILED_MESSAGE : "目前無法寄出重設信，請稍後再試。");
+      setError(isCaptchaError(caught) ? captchaFailureMessage() : "目前無法寄出重設信，請稍後再試。");
     } finally {
       captcha.current?.reset();
       setBusy(false);
@@ -47,7 +47,7 @@ export default function MerchantForgotPasswordPage() {
           <label>註冊時使用的電子郵件<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
           <CaptchaField ref={captcha} onToken={setCaptchaToken} />
           {error && <p className="merchant-login-error" role="alert">{error}</p>}
-          <button type="submit" disabled={busy || (CAPTCHA_ENABLED && !captchaToken)}>{busy ? "寄送中…" : "寄送重設密碼信"}</button>
+          <button type="submit" disabled={busy}>{busy ? "寄送中…" : "寄送重設密碼信"}</button>
         </form>}
       <small><Link href="/merchant/login">回到登入</Link></small>
     </section>

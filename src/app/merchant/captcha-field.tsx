@@ -4,8 +4,14 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { turnstileSiteKey } from "@/lib/captcha-config.mjs";
 
 // Inlined at build time; empty string means CAPTCHA is off.
-const SITE_KEY = turnstileSiteKey(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+const RAW_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const SITE_KEY = turnstileSiteKey(RAW_SITE_KEY);
 export const CAPTCHA_ENABLED = SITE_KEY !== "";
+
+if (typeof window !== "undefined" && !CAPTCHA_ENABLED && String(RAW_SITE_KEY ?? "").trim() !== "") {
+  // next.config.ts also fails the build for this; keep a runtime trace just in case.
+  console.error("NEXT_PUBLIC_TURNSTILE_SITE_KEY is set but malformed; CAPTCHA is off.");
+}
 
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
@@ -51,16 +57,23 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
-  const [loadError, setLoadError] = useState(false);
+  const [problem, setProblem] = useState("");
 
   useEffect(() => { onTokenRef.current = onToken; }, [onToken]);
 
   useImperativeHandle(ref, () => ({
     reset() {
       onTokenRef.current(null);
+      setProblem("");
       if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
     },
   }), []);
+
+  function retry() {
+    setProblem("");
+    onTokenRef.current(null);
+    if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
+  }
 
   useEffect(() => {
     if (!CAPTCHA_ENABLED) return;
@@ -69,13 +82,19 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
       if (cancelled || !container.current) return;
       widgetId.current = api.render(container.current, {
         sitekey: SITE_KEY,
+        // The 300px widget overflows the login card on narrow phones.
+        size: container.current.clientWidth < 300 ? "compact" : "normal",
         language: "zh-tw",
         theme: "light",
         callback: (token: string) => onTokenRef.current(token),
         "expired-callback": () => onTokenRef.current(null),
-        "error-callback": () => { onTokenRef.current(null); },
+        "error-callback": (code: string) => {
+          onTokenRef.current(null);
+          setProblem(`驗證元件發生錯誤（代碼 ${String(code).slice(0, 12)}），請按「重新驗證」或重新整理頁面；一直出現請聯絡平台。`);
+          return true;
+        },
       });
-    }).catch(() => { if (!cancelled) setLoadError(true); });
+    }).catch(() => { if (!cancelled) setProblem("驗證元件載入失敗，請檢查網路後重新整理頁面。"); });
     return () => {
       cancelled = true;
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
@@ -86,9 +105,17 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
   if (!CAPTCHA_ENABLED) return null;
   return <div className="merchant-captcha">
     <div ref={container} />
-    {loadError && <p className="merchant-login-error" role="alert">驗證元件載入失敗，請檢查網路後重新整理頁面。</p>}
+    {problem && <p className="merchant-login-error" role="alert">{problem} <button type="button" className="merchant-captcha-retry" onClick={retry}>重新驗證</button></p>}
   </div>;
 });
 
 export const CAPTCHA_REQUIRED_MESSAGE = "請先完成「確認你是真人」的驗證。";
-export const CAPTCHA_FAILED_MESSAGE = "真人驗證沒有通過或已過期，請重新驗證後再送出。";
+const CAPTCHA_FAILED_MESSAGE = "真人驗證沒有通過或已過期，請重新驗證後再送出。";
+// Supabase asked for a CAPTCHA token but this build shows no widget, e.g. CAPTCHA was
+// enabled in Supabase before the site key was deployed.
+const CAPTCHA_MISCONFIGURED_MESSAGE = "系統的真人驗證設定有問題，暫時無法送出，請聯絡平台。";
+
+/** Message for a CAPTCHA error returned by Supabase Auth. */
+export function captchaFailureMessage(): string {
+  return CAPTCHA_ENABLED ? CAPTCHA_FAILED_MESSAGE : CAPTCHA_MISCONFIGURED_MESSAGE;
+}

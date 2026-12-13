@@ -53,17 +53,20 @@
 
 Supabase Auth 開啟 CAPTCHA 後，**註冊、登入、忘記密碼**三個動作都必須帶驗證 token，所以一定要照這個順序，否則店家會登入不了：
 
-1. 在 Cloudflare 建立 Turnstile widget（免費方案即可），網域填正式網址（例如 `haoshiguang.netlify.app`），模式選 Managed。取得 site key 與 secret key。
-2. 在 Netlify 的 production 環境設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 為 site key，重新部署。這是公開值，會打包進前端。
-3. 部署完成後，打開 `/merchant/login`，確認看得到驗證元件，並用既有帳號登入成功。
+1. 在 Cloudflare 建立 Turnstile widget（免費方案即可），模式選 Managed。網域要加入**所有**提供 `/merchant/*` 的正式網域，例如 `haoshiguang.netlify.app`，以及之後綁的自訂網域（例如 `haoshiguang.tw`）。若改回 Vercel 部署，Vercel 的網域與環境變數也要一起設。取得 site key 與 secret key。
+2. 在 Netlify 的 production 環境設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 為 site key，用「Clear cache and deploy site」重新部署（這個值在建置時打包進前端，只改環境變數不重新建置不會生效）。值格式錯誤時建置會直接失敗。
+3. 部署完成後，打開 `/merchant/login`，確認**畫面上看得到驗證元件**，並用既有帳號登入成功。
 4. 到 Supabase 專案的 Authentication → Attack Protection（Bot and Abuse Protection）開啟 CAPTCHA，provider 選 Turnstile，貼上 secret key。
-5. 再登入一次、試一次忘記密碼，確認都正常。
+5. 再登入一次、試一次忘記密碼、註冊一個測試帳號，確認都正常。
+
+開啟後不受影響的流程：信件裡的驗證與重設連結、設定新密碼、負責人邀請員工、已登入店家的登入狀態續期。
 
 要關閉時反過來：先在 Supabase 關閉 CAPTCHA，再移除 Netlify 的 site key。
 
 - 沒設 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 時，三個頁面和以前一樣，不顯示驗證元件。
 - Preview 部署不在正式 widget 的網域內，元件會報錯。Preview 環境請不要設這個值，或改用 Cloudflare 的測試 site key `1x00000000000000000000AA`（一律通過），並且 Preview 的 Supabase 專案不要開 CAPTCHA，或用對應的測試 secret。
 - 驗證 token 只能用一次，每次送出後元件會自動重置。
+- 元件發生錯誤（例如網域不符）時，頁面會顯示錯誤代碼和「重新驗證」按鈕。
 
 ## 已知限制（之後再做）
 
