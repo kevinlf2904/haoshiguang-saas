@@ -24,6 +24,8 @@ const labels: Record<OrderStatus, string> = {
   pending: "待接單", accepted: "已接單", preparing: "製作中",
   ready: "可取餐", completed: "已完成", cancelled: "已取消",
 };
+// Mirrors the API and database transition guard: cancelling is allowed until the food is ready.
+const cancellableStatuses: OrderStatus[] = ["pending", "accepted", "preparing"];
 const nextAction: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   pending: { status: "accepted", label: "接受訂單" },
   accepted: { status: "preparing", label: "開始製作" },
@@ -192,23 +194,40 @@ export default function MerchantOrdersPage() {
     if (audioContext.current) void audioContext.current.suspend();
   }
 
-  async function updateStatus(order: MerchantOrder, status: OrderStatus) {
+  async function patchOrder(order: MerchantOrder, change: { status: OrderStatus } | { paymentStatus: "paid" | "unpaid" }, fallbackError: string) {
     setBusyId(order.id);
     setError("");
     try {
       const response = await fetch("/api/merchant/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.id, status }),
+        body: JSON.stringify({ orderId: order.id, ...change }),
       });
       const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error || "訂單狀態更新失敗。");
+      if (!response.ok) throw new Error(result.error || fallbackError);
       await loadOrders();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "訂單狀態更新失敗。");
+      setError(cause instanceof Error ? cause.message : fallbackError);
     } finally {
       setBusyId("");
     }
+  }
+
+  function updateStatus(order: MerchantOrder, status: OrderStatus) {
+    return patchOrder(order, { status }, "訂單狀態更新失敗。");
+  }
+
+  function cancelOrder(order: MerchantOrder) {
+    const message = order.status === "pending"
+      ? `確定要拒絕訂單 #${order.order_number} 嗎？拒絕後無法復原。`
+      : `確定要取消訂單 #${order.order_number} 嗎？取消後無法復原，請記得通知顧客。`;
+    if (!window.confirm(message)) return;
+    void updateStatus(order, "cancelled");
+  }
+
+  function updatePayment(order: MerchantOrder, paymentStatus: "paid" | "unpaid") {
+    if (paymentStatus === "unpaid" && !window.confirm(`確定要把訂單 #${order.order_number} 改回未付款嗎？`)) return;
+    void patchOrder(order, { paymentStatus }, "付款狀態更新失敗。");
   }
 
   async function signOut() {
@@ -267,15 +286,17 @@ export default function MerchantOrdersPage() {
             <div className="merchant-order-customer"><strong>{order.customer_name}</strong><a href={"tel:" + order.customer_phone}>{order.customer_phone}</a><span>{order.fulfillment === "dine_in" ? "內用 · " + (order.table_label || "未填桌號") : "外帶"}</span></div>
             <ul className="merchant-order-items">{order.order_items.map(item => <li key={item.id}><span>{item.product_name} × {item.quantity}{item.order_item_options?.length ? <small className="order-item-options">{item.order_item_options.map(option => option.group_name + "：" + option.option_name).join(" · ")}</small> : null}</span><strong>{money(item.line_total)}</strong></li>)}</ul>
             {order.note && <p className="merchant-order-note">備註：{order.note}</p>}
-            <div className="merchant-order-bottom"><div><span>付款：{order.payment_status === "paid" ? "已付款" : "未付款"}</span><strong>{money(order.total)}</strong></div>
+            <div className="merchant-order-bottom"><div><span className={"payment-badge " + (order.payment_status === "paid" ? "is-paid" : "is-unpaid")}>{order.payment_status === "paid" ? "已付款" : "未付款"}</span><strong>{money(order.total)}</strong></div>
               <div className="merchant-order-actions">
-                {order.status === "pending" && <button className="reject-order" disabled={busyId === order.id} onClick={() => void updateStatus(order, "cancelled")}>拒絕</button>}
+                {order.status !== "cancelled" && order.payment_status === "unpaid" && <button className="mark-paid" disabled={busyId === order.id} onClick={() => updatePayment(order, "paid")}>標記已付款</button>}
+                {order.payment_status === "paid" && <button className="undo-paid" disabled={busyId === order.id} onClick={() => updatePayment(order, "unpaid")}>改回未付款</button>}
+                {cancellableStatuses.includes(order.status) && <button className="reject-order" disabled={busyId === order.id} onClick={() => cancelOrder(order)}>{order.status === "pending" ? "拒絕" : "取消訂單"}</button>}
                 {action && <button className="advance-order" disabled={busyId === order.id} onClick={() => void updateStatus(order, action.status)}>{busyId === order.id ? "更新中…" : action.label}</button>}
               </div>
             </div>
           </article>;
         })}
       </section>}
-    <p className="merchant-orders-footnote">訂單資料依登入帳號的店家成員權限讀取；本頁不提供跨店查詢或付款操作。</p>
+    <p className="merchant-orders-footnote">訂單資料依登入帳號的店家成員權限讀取；本頁不提供跨店查詢。付款狀態僅供店內記帳，不會向顧客收款或退款。</p>
   </main>;
 }

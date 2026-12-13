@@ -100,19 +100,56 @@ export async function GET(request: NextRequest) {
   );
 }
 
+type PaymentStatus = "unpaid" | "paid";
+const paymentTransitions: Record<string, PaymentStatus[]> = {
+  unpaid: ["paid"],
+  paid: ["unpaid"],
+};
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export async function PATCH(request: NextRequest) {
   const { supabase, response } = await authenticatedClient();
   if (response || !supabase) return response;
 
-  let body: { orderId?: unknown; status?: unknown };
+  let body: { orderId?: unknown; status?: unknown; paymentStatus?: unknown };
   try {
-    body = await request.json() as { orderId?: unknown; status?: unknown };
+    body = await request.json() as { orderId?: unknown; status?: unknown; paymentStatus?: unknown };
   } catch {
     return error("請確認更新資料格式。", 400);
   }
-  if (typeof body.orderId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.orderId)) {
+  if (typeof body.orderId !== "string" || !UUID_PATTERN.test(body.orderId)) {
     return error("訂單識別碼格式錯誤。", 400);
   }
+  const hasStatus = body.status !== undefined;
+  const hasPayment = body.paymentStatus !== undefined;
+  if (hasStatus === hasPayment) {
+    return error("每次只能更新訂單狀態或付款狀態其中一項。", 400);
+  }
+
+  if (hasPayment) {
+    if (body.paymentStatus !== "paid" && body.paymentStatus !== "unpaid") {
+      return error("不支援的付款狀態。", 400);
+    }
+    const nextPayment = body.paymentStatus as PaymentStatus;
+    const { data: current, error: readError } = await supabase
+      .from("orders").select("payment_status").eq("id", body.orderId).maybeSingle();
+    if (readError || !current) return error("找不到訂單或沒有查看權限。", 404);
+    const currentPayment = String(current.payment_status);
+    if (!(paymentTransitions[currentPayment] || []).includes(nextPayment)) {
+      return error("此訂單目前不能變更成這個付款狀態。", 409);
+    }
+    const { data: updated, error: updateError } = await supabase
+      .from("orders")
+      .update({ payment_status: nextPayment })
+      .eq("id", body.orderId)
+      .eq("payment_status", currentPayment)
+      .select("id,payment_status")
+      .maybeSingle();
+    if (updateError) return error("更新失敗，請確認店家權限。", 403);
+    if (!updated) return error("付款狀態已被其他人更新，請重新整理。", 409);
+    return NextResponse.json({ order: updated });
+  }
+
   if (typeof body.status !== "string" || !allowedStatuses.includes(body.status as OrderStatus)) {
     return error("不支援的訂單狀態。", 400);
   }
