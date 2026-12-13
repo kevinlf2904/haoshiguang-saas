@@ -74,6 +74,7 @@ Migration 位於 `supabase/migrations/`，依檔名時間順序執行。新增 s
 - 不提交任何 API key、service-role key、HMAC secret、Cron secret、bootstrap secret、密碼或真實客戶資料。
 - 前端只使用 Supabase anon/publishable key；service-role key 僅限可信任伺服器環境。
 - 所有店家資料表以 tenant_id 隔離並啟用 RLS；資料庫權限是最終授權界線。
+- RLS 用的 SECURITY DEFINER 輔助函式（`is_tenant_member`、`has_tenant_role`、`is_modifier_group_publicly_assigned`）放在不對外開放的 `private` schema，不能透過 `/rest/v1/rpc` 直接呼叫；新增這類函式也請放在 `private`，不要放 `public`，建立後要 `revoke all ... from public`，再明確 `grant execute` 給 anon、authenticated（API 角色沒有 `private` 的 USAGE，只能透過 RLS 規則間接呼叫）。修改既有輔助函式請用 `create or replace function private.<名稱>`；寫成 `public.` 會另外建立一個對外開放、但規則不會用到的新函式。
 - 訂單金額必須由伺服器／資料庫依商品現價計算，不信任瀏覽器傳入價格。
 - 訂單追蹤只保存 HMAC token hash，不保存原始 bearer token；追蹤連結應視同敏感憑證。
 - 不要將正式 Supabase URL 放入 `TEST_DATABASE_URL`，也不要對正式資料庫執行本機測試腳本或 `supabase db reset`。
