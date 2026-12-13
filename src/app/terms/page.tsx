@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, LEGAL_OPERATOR_NAME, LEGAL_PAGES_DRAFT } from "@/lib/legal";
+import { BrandName } from "@/app/_components/brand-name";
 
 export const metadata: Metadata = { title: "服務條款｜好在有食光" };
 
 export default function TermsPage() {
   return <main className="legal">
-    <Link href="/" className="brand"><span className="brand-zh">好在有食光</span> <span className="brand-en">· HAOZAIYOU SHIGUANG</span></Link>
+    <Link href="/" className="brand"><BrandName /></Link>
     <h1>服務條款</h1>
     <p className="legal-meta">最後更新：{LEGAL_LAST_UPDATED}</p>
     {LEGAL_PAGES_DRAFT && <p className="legal-draft" role="note">本頁為草稿，內容將於正式開放前確認。</p>}
