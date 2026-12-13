@@ -54,7 +54,7 @@
 Supabase Auth 開啟 CAPTCHA 後，**註冊、登入、忘記密碼**三個動作都必須帶驗證 token，所以一定要照這個順序，否則店家會登入不了：
 
 1. 在 Cloudflare 建立 Turnstile widget（免費方案即可），模式選 Managed。網域要加入**所有**提供 `/merchant/*` 的正式網域，例如 `haoshiguang.netlify.app`，以及之後綁的自訂網域（例如 `haoshiguang.tw`）。若改回 Vercel 部署，Vercel 的網域與環境變數也要一起設。取得 site key 與 secret key。
-2. 在 Netlify 的 production 環境設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 為 site key，用「Clear cache and deploy site」重新部署（這個值在建置時打包進前端，只改環境變數不重新建置不會生效）。值格式錯誤時建置會直接失敗。
+2. 在 Netlify 的 production 環境設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 為 site key，用「Clear cache and deploy site」重新部署（這個值在建置時打包進前端，只改環境變數不重新建置不會生效；同一個 commit 重新部署也會建置，確認部署日誌不是 Canceled）。值格式錯誤時建置會直接失敗。
 3. 部署完成後，打開 `/merchant/login`，確認**畫面上看得到驗證元件**，並用既有帳號登入成功。
 4. 到 Supabase 專案的 Authentication → Attack Protection（Bot and Abuse Protection）開啟 CAPTCHA，provider 選 Turnstile，貼上 secret key。
 5. 再登入一次、試一次忘記密碼、註冊一個測試帳號，確認都正常。

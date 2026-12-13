@@ -58,6 +58,8 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
   const widgetId = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   const [problem, setProblem] = useState("");
+  // Bumped to reload the Turnstile script after it failed to load.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => { onTokenRef.current = onToken; }, [onToken]);
 
@@ -73,6 +75,7 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
     setProblem("");
     onTokenRef.current(null);
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
+    else setAttempt(value => value + 1);
   }
 
   useEffect(() => {
@@ -86,7 +89,7 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
         size: container.current.clientWidth < 300 ? "compact" : "normal",
         language: "zh-tw",
         theme: "light",
-        callback: (token: string) => onTokenRef.current(token),
+        callback: (token: string) => { setProblem(""); onTokenRef.current(token); },
         "expired-callback": () => onTokenRef.current(null),
         "error-callback": (code: string) => {
           onTokenRef.current(null);
@@ -100,7 +103,7 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
     };
-  }, []);
+  }, [attempt]);
 
   if (!CAPTCHA_ENABLED) return null;
   return <div className="merchant-captcha">
