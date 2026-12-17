@@ -5,7 +5,7 @@
 ## 產品設定
 - 店家模式：SaaS，多租戶
 - 上線策略：Pilot
-- 店家網址：Subdomain（例如 `laozhang.haoshiguang.tw`）
+- 店家網址：Subdomain（例如 `laozhang.haozai.tw`）
 - 語系／幣別：繁體中文／TWD
 - 技術：Next.js App Router、TypeScript、Supabase PostgreSQL + Auth、Vercel
 

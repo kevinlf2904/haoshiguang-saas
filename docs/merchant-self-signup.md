@@ -34,7 +34,7 @@
    - 開啟 Email signup，開啟 Confirm email。
    - 設定自訂 SMTP（Supabase 內建寄信只寄給組織成員，正式使用一定要換）。
    - Site URL 設為正式網址。Redirect URLs 只加入 `<正式網址>/auth/confirm**`，結尾的 `**` 讓帶 `?next=...` 的網址也能符合。
-   - **不要把 Preview 網域加進正式專案。** Preview 部署跑的是各 PR 的程式碼，應連到獨立的 Supabase Preview 專案；Preview 網域（例如 `https://deploy-preview-*--haoshiguang.netlify.app/auth/confirm**`）只加在 Preview 專案。
+   - **不要把 Preview 網域加進正式專案。** Preview 部署跑的是各 PR 的程式碼，應連到獨立的 Supabase Preview 專案；Preview 網域（例如 `https://deploy-preview-*--haozai-shiguang.netlify.app/auth/confirm**`）只加在 Preview 專案。
    - 設定 Auth 的 Rate Limits（寄信數、註冊數），並開啟 CAPTCHA（Cloudflare Turnstile 或 hCaptcha）。註冊與忘記密碼由瀏覽器直接呼叫 Supabase Auth，任何人都能讓平台寄信到任意信箱，這兩項是寄信濫用的主要防線。開啟 CAPTCHA 後，`signUp` 與 `resetPasswordForEmail` 要帶 `captchaToken`（尚未實作，見已知限制）。
    - **必做：把「Confirm signup」與「Reset password」信件範本改成 token_hash 連結。** 預設範本走 PKCE（`code`），只能在同一個瀏覽器打開；在電腦註冊、用手機開信會失敗。改成下面這樣，任何裝置都能打開：
 

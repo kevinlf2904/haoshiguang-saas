@@ -1,4 +1,4 @@
-# Netlify deployment configuration for Haoshiguang SaaS.
+# Netlify deployment configuration for Haozai Shiguang SaaS.
 # Kept alongside vercel.json so the application stays portable between
 # Netlify Free (Pilot NT$0 priority) and Vercel (rollback option).
 

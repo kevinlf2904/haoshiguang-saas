@@ -6,7 +6,7 @@
 ## 0. 驗收原則
 
 1. Hosted Preview 必須使用獨立 Supabase 專案、獨立 tenant、獨立 Auth 測試信箱及獨立 secrets。
-2. 不可將本機 `supabase/config.toml` 的 `haoshiguang-isolated` 當成 Hosted 專案識別。
+2. 不可將本機 `supabase/config.toml` 的 `haozai-shiguang-isolated` 當成 Hosted 專案識別。
 3. 先核對 Supabase Project Ref、專案名稱、區域及 Vercel Preview URL；任何一項不明即停止。
 4. migration 僅能套用至明確標記為 disposable Preview 的新專案。禁止對 Production 執行 `supabase db push`、`supabase db reset` 或 SQL 寫入。
 5. secrets 只透過受控的 Vercel Preview Environment Variables / 密碼管理器輸入；不可貼到 GitHub issue、PR、聊天、截圖或日誌。
@@ -27,7 +27,7 @@
 
 ## 2. 建立 Hosted Supabase Preview
 
-1. 在 Supabase Dashboard 建立全新專案，名稱清楚標示 `haoshiguang-disposable-preview`（名稱可依實際環境調整）。
+1. 在 Supabase Dashboard 建立全新專案，名稱清楚標示 `haozai-shiguang-disposable-preview`（名稱可依實際環境調整）。
 2. 記錄 Project Ref、專案 URL、區域與建立時間；不要把 service-role key 或資料庫密碼放進紀錄。
 3. 在 Authentication 設定測試用 Site URL 與 Redirect URLs，僅允許本輪 Vercel Preview 網域及程式實際使用的回呼路徑。
 4. 使用專用測試信箱驗證邀請信寄送與接受流程；不可開放不必要的公開註冊。
@@ -75,7 +75,7 @@
 ## 5. Vercel Preview 部署前檢查
 
 - [ ] Git branch / commit 是本次核准的 PR head。
-- [ ] Vercel Project 正確，Git integration 指向 `kevinlf2904/haoshiguang-saas`。
+- [ ] Vercel Project 正確，Git integration 指向 `kevinlf2904/haozai-shiguang-saas`。
 - [ ] 所有 Hosted Supabase URL / keys 均指向 disposable Preview 專案。
 - [ ] secrets 的 Environment scope 全部為 Preview；Production scope 未被修改。
 - [ ] `NEXT_PUBLIC_APP_DOMAIN` 與 Preview 網域相符。
