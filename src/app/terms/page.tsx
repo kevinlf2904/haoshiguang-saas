@@ -47,7 +47,7 @@ export default function TermsPage() {
     <p>本平台可能修改本條款，修改後會更新本頁的「最後更新」日期。修改後繼續使用，視為同意修改後的條款。</p>
 
     <h2>九、準據法與聯絡方式</h2>
-    <p>本條款以中華民國法律為準據法。如有疑問，請來信 {LEGAL_CONTACT_EMAIL}。</p>
+    <p>本條款以中華民國法律為準據法。如有疑問，請來信 <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>。</p>
 
     <nav className="legal-nav"><Link href="/privacy">隱私權政策</Link><Link href="/">回首頁</Link></nav>
   </main>;

@@ -1,6 +1,6 @@
 // Shared facts for the /terms and /privacy pages.
 // DRAFT: the store owner must review and confirm the wording before the site goes
-// public. Fill the 【】 placeholders, then set LEGAL_PAGES_DRAFT to false so the
+// public. Fill the remaining 【】 placeholder (operator name), then set LEGAL_PAGES_DRAFT to false so the
 // draft notice disappears from both pages and the "送出訂單即表示您同意…" line
 // appears at checkout (it stays hidden while the terms are only a draft).
 export const LEGAL_PAGES_DRAFT = true;
