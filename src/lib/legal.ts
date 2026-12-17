@@ -5,5 +5,5 @@
 // appears at checkout (it stays hidden while the terms are only a draft).
 export const LEGAL_PAGES_DRAFT = true;
 export const LEGAL_OPERATOR_NAME = "【請填入營運者姓名或公司名稱】";
-export const LEGAL_CONTACT_EMAIL = "【請填入聯絡 email】";
-export const LEGAL_LAST_UPDATED = "2026 年 12 月 14 日";
+export const LEGAL_CONTACT_EMAIL = "haozai.shiguang@gmail.com";
+export const LEGAL_LAST_UPDATED = "2026 年 12 月 17 日";
