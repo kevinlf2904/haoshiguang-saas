@@ -100,7 +100,7 @@ export default function OrderTrackingClient() {
   return (
     <main className="tracking-shell">
       <header className="tracking-header">
-        <Link href="/" className="tracking-brand">好食光</Link>
+        <Link href="/" className="tracking-brand">好在有食光</Link>
         <span>訂單進度查詢</span>
       </header>
       <section className="tracking-card">
@@ -137,7 +137,7 @@ export default function OrderTrackingClient() {
           </> : null}
         <p className="tracking-privacy">此連結是訂單專屬查詢憑證，請勿轉傳給他人。</p>
       </section>
-      <footer className="tracking-footer">好食光 · 讓每一餐，都剛剛好。<nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
+      <footer className="tracking-footer">好在有食光 · 讓每一餐，都剛剛好。<nav className="legal-links" aria-label="法律資訊"><Link href="/terms">服務條款</Link><Link href="/privacy">隱私權政策</Link></nav></footer>
     </main>
   );
 }

@@ -50,7 +50,7 @@ export default function MerchantLoginPage() {
 
   return <main className="merchant-login-shell">
     <section className="merchant-login-card">
-      <Link className="merchant-login-brand" href="/">好食光</Link>
+      <Link className="merchant-login-brand" href="/">好在有食光</Link>
       <span className="merchant-login-kicker">MERCHANT PORTAL</span>
       <h1>店家管理登入</h1>
       <p>登入後即可查看所屬店家的訂單。店員帳號由店家負責人邀請。</p>

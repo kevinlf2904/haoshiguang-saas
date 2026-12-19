@@ -1,6 +1,6 @@
 {
-  "name": "好食光店家後台",
-  "short_name": "好食光店家",
+  "name": "好在有食光店家後台",
+  "short_name": "好在有食光",
   "description": "接收新訂單通知與管理訂單",
   "lang": "zh-Hant",
   "start_url": "/merchant/orders",

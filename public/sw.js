@@ -1,4 +1,4 @@
-/* 好食光 service worker: shows Web Push notifications for merchant devices.
+/* 好在有食光 service worker: shows Web Push notifications for merchant devices.
  * It does no offline caching, so pages always load fresh from the server. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
@@ -6,7 +6,7 @@ self.addEventListener("activate", event => event.waitUntil(self.clients.claim())
 self.addEventListener("push", event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : "" }; }
-  const title = typeof data.title === "string" && data.title ? data.title : "好食光｜新通知";
+  const title = typeof data.title === "string" && data.title ? data.title : "好在有食光｜新通知";
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/merchant/orders";
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof data.body === "string" ? data.body : "",

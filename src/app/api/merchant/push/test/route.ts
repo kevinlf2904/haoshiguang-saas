@@ -23,7 +23,7 @@ export async function POST() {
   if (!subscriptions || subscriptions.length === 0) return fail("這個帳號還沒有開啟推播的裝置。", 404);
 
   const result = await sendPushToSubscriptions(admin, subscriptions, {
-    title: "好食光｜測試通知",
+    title: "好在有食光｜測試通知",
     body: "收到這則通知，代表新訂單會推播到這台裝置。",
     url: "/merchant/orders",
     tag: "push-test",

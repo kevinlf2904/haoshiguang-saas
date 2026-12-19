@@ -34,7 +34,7 @@
    - 開啟 Email signup，開啟 Confirm email。
    - 設定自訂 SMTP（Supabase 內建寄信只寄給組織成員，正式使用一定要換）。
    - Site URL 設為正式網址。Redirect URLs 只加入 `<正式網址>/auth/confirm**`，結尾的 `**` 讓帶 `?next=...` 的網址也能符合。
-   - **不要把 Preview 網域加進正式專案。** Preview 部署跑的是各 PR 的程式碼，應連到獨立的 Supabase Preview 專案；Preview 網域（例如 `https://deploy-preview-*--haoshiguang.netlify.app/auth/confirm**`）只加在 Preview 專案。
+   - **不要把 Preview 網域加進正式專案。** Preview 部署跑的是各 PR 的程式碼，應連到獨立的 Supabase Preview 專案；Preview 網域（例如 `https://deploy-preview-*--haozai-shiguang.netlify.app/auth/confirm**`）只加在 Preview 專案。
    - 設定 Auth 的 Rate Limits（寄信數、註冊數），並開啟 CAPTCHA（Cloudflare Turnstile 或 hCaptcha）。註冊與忘記密碼由瀏覽器直接呼叫 Supabase Auth，任何人都能讓平台寄信到任意信箱，這兩項是寄信濫用的主要防線。註冊、登入、忘記密碼頁已接好 Cloudflare Turnstile，開啟步驟見下方「開啟 CAPTCHA」。
    - **必做：把「Confirm signup」與「Reset password」信件範本改成 token_hash 連結。** 預設範本走 PKCE（`code`），只能在同一個瀏覽器打開；在電腦註冊、用手機開信會失敗。改成下面這樣，任何裝置都能打開：
 
@@ -53,7 +53,7 @@
 
 Supabase Auth 開啟 CAPTCHA 後，**註冊、登入、忘記密碼**三個動作都必須帶驗證 token，所以一定要照這個順序，否則店家會登入不了：
 
-1. 在 Cloudflare 建立 Turnstile widget（免費方案即可），模式選 Managed。網域要加入**所有**提供 `/merchant/*` 的正式網域，例如 `haoshiguang.netlify.app`，以及之後綁的自訂網域（例如 `haoshiguang.tw`）。若改回 Vercel 部署，Vercel 的網域與環境變數也要一起設。取得 site key 與 secret key。
+1. 在 Cloudflare 建立 Turnstile widget（免費方案即可），模式選 Managed。網域要加入**所有**提供 `/merchant/*` 的正式網域，例如 `haozai-shiguang.netlify.app`，以及之後綁的自訂網域（例如 `haoshiguang.tw`）。若改回 Vercel 部署，Vercel 的網域與環境變數也要一起設。取得 site key 與 secret key。
 2. 在 Netlify 的 production 環境設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 為 site key，用「Clear cache and deploy site」重新部署（這個值在建置時打包進前端，只改環境變數不重新建置不會生效；同一個 commit 重新部署也會建置，確認部署日誌不是 Canceled）。值格式錯誤時建置會直接失敗。
 3. 部署完成後，打開 `/merchant/login`，確認**畫面上看得到驗證元件**，並用既有帳號登入成功。
 4. 到 Supabase 專案的 Authentication → Attack Protection（Bot and Abuse Protection）開啟 CAPTCHA，provider 選 Turnstile，貼上 secret key。
