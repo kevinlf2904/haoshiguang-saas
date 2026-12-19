@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { isCaptchaError } from "@/lib/captcha-config.mjs";
+import { CAPTCHA_ENABLED, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, captchaFailureMessage, type CaptchaHandle } from "../captcha-field";
 import "../login/login.css";
 
 export default function MerchantForgotPasswordPage() {
@@ -10,21 +12,26 @@ export default function MerchantForgotPasswordPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captcha = useRef<CaptchaHandle>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    if (CAPTCHA_ENABLED && !captchaToken) { setError(CAPTCHA_REQUIRED_MESSAGE); return; }
     setBusy(true);
     try {
       const supabase = createSupabaseBrowserClient();
       const { error: authError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: window.location.origin + "/auth/confirm?next=/merchant/reset-password",
+        ...(captchaToken ? { captchaToken } : {}),
       });
       if (authError) throw authError;
       setSent(true);
-    } catch {
-      setError("目前無法寄出重設信，請稍後再試。");
+    } catch (caught) {
+      setError(isCaptchaError(caught) ? captchaFailureMessage() : "目前無法寄出重設信，請稍後再試。");
     } finally {
+      captcha.current?.reset();
       setBusy(false);
     }
   }
@@ -38,6 +45,7 @@ export default function MerchantForgotPasswordPage() {
         ? <p>如果 <strong>{email.trim()}</strong> 有註冊帳號，重設密碼的信已經寄出。請打開信中的連結設定新密碼。</p>
         : <form onSubmit={submit}>
           <label>註冊時使用的電子郵件<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
+          <CaptchaField ref={captcha} onToken={setCaptchaToken} />
           {error && <p className="merchant-login-error" role="alert">{error}</p>}
           <button type="submit" disabled={busy}>{busy ? "寄送中…" : "寄送重設密碼信"}</button>
         </form>}

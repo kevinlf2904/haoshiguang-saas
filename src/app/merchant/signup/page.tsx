@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { isCaptchaError } from "@/lib/captcha-config.mjs";
+import { CAPTCHA_ENABLED, CAPTCHA_REQUIRED_MESSAGE, CaptchaField, captchaFailureMessage, type CaptchaHandle } from "../captcha-field";
 import "../login/login.css";
 
 export default function MerchantSignupPage() {
@@ -14,19 +16,25 @@ export default function MerchantSignupPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captcha = useRef<CaptchaHandle>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     if (password.length < 8) { setError("密碼至少需要 8 個字元。"); return; }
     if (password !== confirm) { setError("兩次輸入的密碼不一致。"); return; }
+    if (CAPTCHA_ENABLED && !captchaToken) { setError(CAPTCHA_REQUIRED_MESSAGE); return; }
     setBusy(true);
     try {
       const supabase = createSupabaseBrowserClient();
       const { data, error: authError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { emailRedirectTo: window.location.origin + "/auth/confirm?next=/merchant/onboarding" },
+        options: {
+          emailRedirectTo: window.location.origin + "/auth/confirm?next=/merchant/onboarding",
+          ...(captchaToken ? { captchaToken } : {}),
+        },
       });
       if (authError) throw authError;
       // When email confirmation is off (local development) Supabase signs the
@@ -38,9 +46,11 @@ export default function MerchantSignupPage() {
       // Same message whether or not the email already has an account, so the form
       // cannot be used to find out who is registered.
       setSent(true);
-    } catch {
-      setError("目前無法建立帳號，請稍後再試。");
+    } catch (caught) {
+      setError(isCaptchaError(caught) ? captchaFailureMessage() : "目前無法建立帳號，請稍後再試。");
     } finally {
+      // Turnstile tokens are single use.
+      captcha.current?.reset();
       setBusy(false);
     }
   }
@@ -59,6 +69,7 @@ export default function MerchantSignupPage() {
           <label>電子郵件<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
           <label>密碼（至少 8 個字元）<input type="password" autoComplete="new-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} /></label>
           <label>再輸入一次密碼<input type="password" autoComplete="new-password" required minLength={8} value={confirm} onChange={event => setConfirm(event.target.value)} /></label>
+          <CaptchaField ref={captcha} onToken={setCaptchaToken} />
           {error && <p className="merchant-login-error" role="alert">{error}</p>}
           <button type="submit" disabled={busy}>{busy ? "建立中…" : "建立帳號"}</button>
         </form>
