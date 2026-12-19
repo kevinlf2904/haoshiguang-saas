@@ -42,8 +42,9 @@ export default function MerchantLoginPage() {
       router.refresh();
     } catch (caught) {
       setError(isCaptchaError(caught) ? captchaFailureMessage() : "登入失敗，請確認帳號、密碼及 Supabase Auth 設定。");
-    } finally {
+      // A token is single-use; get a fresh one for the next try. On success we navigate away.
       captcha.current?.reset();
+    } finally {
       setBusy(false);
     }
   }

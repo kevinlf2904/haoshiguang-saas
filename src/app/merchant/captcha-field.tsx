@@ -91,6 +91,7 @@ export const CaptchaField = forwardRef<CaptchaHandle, Props>(function CaptchaFie
         theme: "light",
         callback: (token: string) => { setProblem(""); onTokenRef.current(token); },
         "expired-callback": () => onTokenRef.current(null),
+        "timeout-callback": () => onTokenRef.current(null),
         "error-callback": (code: string) => {
           onTokenRef.current(null);
           setProblem(`驗證元件發生錯誤（代碼 ${String(code).slice(0, 12)}），請按「重新驗證」或重新整理頁面；一直出現請聯絡平台。`);
